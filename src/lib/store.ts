@@ -1,4 +1,5 @@
-// App state: account, decks, navigation, undo sessions, saving. (Port of CTA's app.py / session.py / deck_store.py.)
+import { recoverFilePickerNav, filePickerIsOpen } from "./pickerRecovery";
+import { flushSync } from "react-dom";
 import { useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import { toast as sonner } from "sonner";
@@ -7,15 +8,14 @@ import { DB, type CardRec, type DeckRec } from "./db";
 import { Cancelled, Task } from "./tasks";
 import { OpError } from "./drawing";
 
-/** UI hooks the store calls (registered by the dialogs module). */
 export const ui: { deckDeleted?: () => void } = {};
 
-export const GLOBAL_PAGE = 30;          // decks fetched per page of the deck list
+export const GLOBAL_PAGE = 30;           
 export const GLOBAL_MAX_AGE = 120_000;
 export const LOG_LEVELS: [number, string][] = [[0, "Errors only"], [1, "Normal"], [2, "Verbose"]];
 export const TABS = ["RECENT", "PUBLIC", "UNLISTED", "PRIVATE", "LOCAL", "GLOBAL"];
 
-export interface Nav { deckId: string | null; cardId: string | null; bpId: string | null; profile: boolean; editor?: boolean }
+export interface Nav { deckId: string | null; cardId: string | null; bpId: string | null; profile: boolean; faq?: boolean; updates?: boolean; updatePost?: string; editor?: boolean; optimizer?: boolean; }
 export interface DialogEntry { id: number; render: (close: () => void) => ReactNode; onClose?: () => void }
 
 interface State {
@@ -26,9 +26,9 @@ interface State {
   local: Record<string, DeckRec>;
   loaded: boolean;
   globalDecks: any[];
-  globalLimit: number;       // how many decks the last list request asked for
-  globalMore: boolean;       // Castle may have more decks than are loaded
-  globalLoading: boolean;    // a "load more" request is running
+  globalLimit: number;        
+  globalMore: boolean;        
+  globalLoading: boolean;     
   tab: string;
   devMode: boolean;
   logLevel: number;
@@ -36,11 +36,11 @@ interface State {
   nav: Nav;
   progress: Task | null;
   dialogs: DialogEntry[];
-  rev: number;               // bumps on every card edit so open screens redraw
+  rev: number;                
 }
 
 const settings = (() => { try { return JSON.parse(localStorage.getItem("ctw.settings") || "{}"); } catch { return {}; } })();
-const saveSettings = () => { try { localStorage.setItem("ctw.settings", JSON.stringify(settings)); } catch { /* ignore */ } };
+const saveSettings = () => { try { localStorage.setItem("ctw.settings", JSON.stringify(settings)); } catch {   } };
 const cachedUser = (() => { try { return JSON.parse(localStorage.getItem("ctw.user") || "null"); } catch { return null; } })();
 const cachedGlobal = (() => { try { return JSON.parse(localStorage.getItem("ctw.global") || "[]"); } catch { return []; } })();
 
@@ -65,15 +65,17 @@ let state: State = {
   rev: 0,
 };
 const listeners = new Set<() => void>();
-export function set(patch: Partial<State>) { state = { ...state, ...patch }; listeners.forEach((l) => l()); }
+export function set(patch: Partial<State>) {
+  state = { ...state, ...patch };
+  if (patch.nav !== undefined) saveNavigationState(state.nav);
+  listeners.forEach((l) => l());
+}
 export const get = () => state;
 export function useApp(): State {
   return useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l); }; }, () => state);
 }
 export const signedIn = () => !!state.token && !!state.user;
 
-// ── small helpers ──────────────────────────────────────────────────────
-/** level 0 = errors/warnings, 1 = normal, 2 = verbose. Everything is recorded; Developer settings choose what the log shows. */
 export function log(msg: string, level = 1) {
   const add = String(msg).split("\n").map((line) => {
     const low = line.toLowerCase();
@@ -83,18 +85,18 @@ export function log(msg: string, level = 1) {
 }
 export const visibleLogs = (limit = 120) => state.logs.filter((l) => l.level <= state.logLevel).slice(-limit);
 export function toast(msg: string, error = false) { void error; sonner(msg); }
-export const getSetting = (key: string) => settings[key];
+export const getSetting = (key: string) => key === "experimental_mode" ? true : settings[key];
 export function setSetting(key: string, value: any) {
   settings[key] = value;
   saveSettings();
   if (key === "dev_mode") set({ devMode: !!value });
   if (key === "log_level") set({ logLevel: value });
+  if (key === "experimental_mode") set({ rev: state.rev + 1 });
   if (key === "tab") set({ tab: value });
 }
 
 export const isDesktop = () => window.matchMedia("(min-width: 1024px)").matches;
 
-// ── dialogs ────────────────────────────────────────────────────────────
 let dialogId = 1;
 export function openDialog(render: (close: () => void) => ReactNode, onClose?: () => void): number {
   const id = dialogId++;
@@ -105,10 +107,9 @@ export function closeDialog(id: number) {
   const d = state.dialogs.find((x) => x.id === id);
   if (!d) return;
   set({ dialogs: state.dialogs.filter((x) => x.id !== id) });
-  try { d.onClose?.(); } catch { /* ignore */ }
+  try { d.onClose?.(); } catch {   }
 }
 
-// ── work with progress ─────────────────────────────────────────────────
 const active = new Set<Task>();
 export let lastWorkCancelled = false;
 export function cancelAllTasks() { active.forEach((t) => t.cancel()); }
@@ -118,7 +119,6 @@ export function errorMessage(e: any): string {
   return String(e?.message || e);
 }
 
-/** Runs fn(task) with a cancellable greyed-out progress overlay. null = failed or cancelled (errors are toasted). */
 export async function work<T>(label: string, fn: (t: Task) => Promise<T>, opts: { progress?: boolean; task?: Task } = {}): Promise<T | null> {
   const task = opts.task || new Task(label, (m) => log(`[${label}] ${m}`, 2));
   active.add(task);
@@ -129,7 +129,7 @@ export async function work<T>(label: string, fn: (t: Task) => Promise<T>, opts: 
   try {
     result = await fn(task);
   } catch (e: any) {
-    if (e instanceof Cancelled || task.cancelled) { /* cancelled */ }
+    if (e instanceof Cancelled || task.cancelled) {   }
     else {
       if (e instanceof api.OfflineError) set({ online: false });
       log(`error: ${e?.message || e}`);
@@ -146,13 +146,12 @@ export async function work<T>(label: string, fn: (t: Task) => Promise<T>, opts: 
   return result;
 }
 
-// ── account ────────────────────────────────────────────────────────────
 function persistUser() {
-  try { state.user ? localStorage.setItem("ctw.user", JSON.stringify(state.user)) : localStorage.removeItem("ctw.user"); } catch { /* ignore */ }
+  try { state.user ? localStorage.setItem("ctw.user", JSON.stringify(state.user)) : localStorage.removeItem("ctw.user"); } catch {   }
 }
 function clearSession() {
   api.setToken(null);
-  try { localStorage.removeItem("ctw.avatar"); localStorage.removeItem("ctw.global"); } catch { /* ignore */ }
+  try { localStorage.removeItem("ctw.avatar"); localStorage.removeItem("ctw.global"); } catch {   }
   set({ token: null, user: null, avatarUrl: null, globalDecks: [], globalLimit: GLOBAL_PAGE, globalMore: false, globalLoading: false, online: true });
   persistUser();
   globalAt = 0;
@@ -168,7 +167,7 @@ export async function refreshProfile() {
   const url = photo.avatarUrl || photo.smallAvatarUrl || null;
   set({ online: true, user: { userId: user.userId, username: user.username || "" }, avatarUrl: url || state.avatarUrl });
   persistUser();
-  try { url ? localStorage.setItem("ctw.avatar", url) : null; } catch { /* ignore */ }
+  try { url ? localStorage.setItem("ctw.avatar", url) : null; } catch {   }
 }
 
 export async function ensureOnline(): Promise<boolean> {
@@ -190,7 +189,7 @@ export async function signInPassword(username: string, password: string): Promis
     set({ token: api.getToken(), user: { userId: user.userId, username: user.username || "" },
       avatarUrl: user.photo?.avatarUrl || user.photo?.smallAvatarUrl || null, online: true });
     persistUser();
-    try { state.avatarUrl ? localStorage.setItem("ctw.avatar", state.avatarUrl) : null; } catch { /* ignore */ }
+    try { state.avatarUrl ? localStorage.setItem("ctw.avatar", state.avatarUrl) : null; } catch {   }
     globalAt = 0;
     void refreshProfile();
     void refreshGlobal(true);
@@ -206,9 +205,8 @@ export function signOut() { clearSession(); nav({ deckId: null, cardId: null, bp
 
 let globalAt = 0;
 function saveGlobal(decks: any[]) {
-  try { localStorage.setItem("ctw.global", JSON.stringify(decks)); } catch { /* ignore */ }
+  try { localStorage.setItem("ctw.global", JSON.stringify(decks)); } catch {   }
 }
-/** Reloads the deck list, keeping as many decks as are already loaded (so a refresh never shortens the list). */
 export async function refreshGlobal(force = false): Promise<boolean> {
   if (!api.getToken() || !state.user?.userId) return false;
   if (state.globalLoading) return false;
@@ -229,15 +227,13 @@ export async function refreshGlobal(force = false): Promise<boolean> {
 }
 
 let globalFailAt = 0;
-/** Loads the next page of the deck list (called when the list is scrolled to its end). */
 export async function loadMoreGlobal(): Promise<void> {
   if (!api.getToken() || !state.user?.userId || state.globalLoading || !state.globalMore) return;
-  if (Date.now() - globalFailAt < 8000) return;                       // a failed page waits a few seconds before the next try
+  if (Date.now() - globalFailAt < 8000) return;                        
   const have = state.globalDecks.length, limit = state.globalLimit + GLOBAL_PAGE;
   set({ globalLoading: true });
   try {
     const decks = await api.decksForUser(state.user.userId, limit);
-    // no growth means Castle has nothing more to give (or caps the list), so stop asking
     set({ online: true, globalDecks: decks, globalLimit: limit, globalMore: decks.length >= limit && decks.length > have });
     saveGlobal(decks);
     log(`Deck list: ${decks.length} decks loaded`, 2);
@@ -251,11 +247,9 @@ export async function loadMoreGlobal(): Promise<void> {
 }
 export const resetGlobalAge = () => { globalAt = 0; };
 
-// ── local decks ────────────────────────────────────────────────────────
 export function snapOf(rc: CardRec): string {
   return JSON.stringify({ s: rc.scene, bg: rc.meta?.backgroundColor ?? null, img: rc.meta?.backgroundImage ?? null, f: rc.coverFileId ?? null });
 }
-/** Bytes of the scene data Castle receives for this card (the number its 50 MB upload limit applies to). Cached per edit. */
 const bytesCache = new Map<string, { rev: number; bytes: number }>();
 export function cardBytes(deckId: string, cardId: string): number {
   const rc = state.local[deckId]?.cards[cardId];
@@ -263,7 +257,7 @@ export function cardBytes(deckId: string, cardId: string): number {
   const key = deckId + "/" + cardId, hit = bytesCache.get(key);
   if (hit && hit.rev === state.rev) return hit.bytes;
   let bytes = 0;
-  try { bytes = new Blob([JSON.stringify({ snapshot: rc.scene?.snapshot || {} })]).size; } catch { /* leave 0 */ }
+  try { bytes = new Blob([JSON.stringify({ snapshot: rc.scene?.snapshot || {} })]).size; } catch {   }
   bytesCache.set(key, { rev: state.rev, bytes });
   return bytes;
 }
@@ -297,7 +291,6 @@ async function persist(rec: DeckRec) {
   set({ local: { ...state.local, [rec.deckId]: rec }, rev: state.rev + 1 });
 }
 
-// per-card undo / redo (in memory, like CTA's CardSession)
 interface Session { undo: string[]; redo: string[] }
 const sessions = new Map<string, Session>();
 const sess = (d: string, c: string) => { const k = d + "/" + c; if (!sessions.has(k)) sessions.set(k, { undo: [], redo: [] }); return sessions.get(k)!; };
@@ -315,7 +308,6 @@ function restore(rec: DeckRec, cardId: string, snap: string) {
   rc.dirty = rc.baseline ? snap !== rc.baseline : true;
 }
 
-/** Run an edit on a card with an undo checkpoint. A thrown error puts the card back exactly as it was. */
 export async function editCard<T>(deckId: string, cardId: string, fn: (rc: CardRec, rec: DeckRec) => T | Promise<T>): Promise<T> {
   const rec = state.local[deckId], rc = rec.cards[cardId];
   const before = snapOf(rc);
@@ -359,7 +351,6 @@ export async function discardCard(deckId: string, cardId: string) {
   await persist(rec);
 }
 
-// ── clone / open / delete ──────────────────────────────────────────────
 export async function freshClone(deckId: string, task: Task): Promise<DeckRec> {
   task.say("Downloading deck…", 0);
   const deck = await api.getDeck(deckId);
@@ -374,7 +365,6 @@ export async function freshClone(deckId: string, task: Task): Promise<DeckRec> {
     let scene: any;
     try { scene = await api.downloadJSON(c.sceneDataUrl); }
     catch (e) {
-      // 403 from Castle's storage (seen on cauldron decks): skip this card and open the deck anyway.
       if (e instanceof api.SceneDataForbidden) { log(`warning: Castle won't give out the scene data of card ${c.cardId} (403); skipped.`); continue; }
       throw e;
     }
@@ -396,7 +386,7 @@ export async function freshClone(deckId: string, task: Task): Promise<DeckRec> {
 export async function cloneRef(text: string): Promise<DeckRec | null> {
   if (!(await ensureOnline())) return null;
   let id: string | null = null;
-  try { id = await api.resolveDeckRef(text); } catch { id = null; }
+  try { id = await api.resolveDeckRef(text); } catch (e) { toast(errorMessage(e), true); return null; }
   if (!id) { toast("That isn't a deck link.", true); return null; }
   const rec = await work("Cloning deck", (t) => freshClone(id!, t));
   if (rec) resetGlobalAge();
@@ -406,7 +396,6 @@ export async function cloneRef(text: string): Promise<DeckRec | null> {
 const opening = new Set<string>();
 export async function openDeck(deckId: string) {
   if (opening.has(deckId)) return;
-  // an open card with unsaved edits: ask first (desktop can pick another deck while a card is open)
   if (state.nav.cardId && askLeave && askLeave(() => { void openDeck(deckId); })) return;
   const local = state.local[deckId];
   const hasLocal = !!local;
@@ -457,11 +446,9 @@ export async function deleteDeck(deckId: string) {
   if (state.nav.deckId === deckId) nav({ deckId: null, cardId: null, bpId: null, profile: false }, { replace: true });
 }
 
-// ── saving ─────────────────────────────────────────────────────────────
 const saving = new Set<string>();
 export const isSaving = (d: string, c: string) => saving.has(d + "/" + c);
 
-/** Text / picture primitives the art editor keeps next to the baked paint (drawData.artEditor) become plain paint when the card is saved. */
 function stripArtEditor(o: any) {
   if (!o || typeof o !== "object") return;
   if (Array.isArray(o)) { for (const v of o) stripArtEditor(v); return; }
@@ -483,17 +470,17 @@ export async function saveCard(deckId: string, cardId: string): Promise<boolean>
     task.say("Checking size", 0.05);
     const snap = structuredClone(rc.scene?.snapshot || {});
     stripArtEditor(snap);
-    if (snap.sceneProperties?.backgroundColor) snap.sceneProperties.backgroundColor.a = 1;   // the CLI forces a = 1
+    if (snap.sceneProperties?.backgroundColor) snap.sceneProperties.backgroundColor.a = 1;    
     const payload = { snapshot: snap };
     task.say("Preparing card", 0.1);
-    try { // refuse to save a card that belongs to another deck
+    try {  
       const ex = await api.cardInfo(cardId);
       if (ex && ex.deckId && ex.deckId !== deckId) throw new OpError(`Refusing to save card ${cardId} into deck ${deckId}: it already belongs to deck ${ex.deckId}.`);
     } catch (e) { if (e instanceof OpError) throw e; }
     task.say("Uploading card", 0.3);
     const uploadId = await api.uploadSceneData(cardId, payload);
     task.say("Updating deck", 0.85);
-    task.check();                                  // last point where Cancel still applies
+    task.check();                                   
     const initialId = rec.deck.initialCard?.cardId || cards[0].cardId;
     const isInitial = cardId === initialId;
     const deckInput: any = { deckId: rec.deck.deckId, title: rec.deck.title || deckId, visibility: rec.deck.visibility || "unlisted" };
@@ -503,7 +490,7 @@ export async function saveCard(deckId: string, cardId: string): Promise<boolean>
     const res = await api.updateCardAndDeckV2(deckInput, cardInput);
     if (res.deck.deckId !== rec.deck.deckId || res.card.cardId !== cardId) throw new api.CastleAPIError("Server returned unexpected ids.");
     rc.coverFileId = null;
-    stripArtEditor(rc.scene?.snapshot);            // saved: text and pictures are paint from now on
+    stripArtEditor(rc.scene?.snapshot);             
     rc.baseline = snapOf(rc);
     rc.dirty = false;
     sessions.delete(deckId + "/" + cardId);
@@ -516,31 +503,91 @@ export async function saveCard(deckId: string, cardId: string): Promise<boolean>
   return !!ok;
 }
 
-// ── navigation ─────────────────────────────────────────────────────────
+const CTW_NAV_KEY = "ctw.lastNavigation";
+function saveNavigationState(n: Nav) {
+  try { sessionStorage.setItem(CTW_NAV_KEY, JSON.stringify(n)); } catch {   }
+  try { localStorage.setItem(CTW_NAV_KEY, JSON.stringify(n)); } catch {   }
+}
+function restoreNavigationState(): Nav | null {
+  try {
+    const raw = sessionStorage.getItem(CTW_NAV_KEY) || localStorage.getItem(CTW_NAV_KEY);
+    const val = raw && JSON.parse(raw);
+    if (!val || typeof val !== "object" || !("deckId" in val)) return null;
+    return { deckId: typeof val.deckId === "string" ? val.deckId : null,
+      cardId: typeof val.cardId === "string" ? val.cardId : null,
+      bpId: typeof val.bpId === "string" ? val.bpId : null,
+      profile: !!val.profile, optimizer: !!val.optimizer, faq: !!val.faq, updates: !!val.updates, editor: !!val.editor };
+  } catch { return null; }
+}
 let navPrev: Nav = state.nav;
-export function nav(next: Partial<Nav>, opts: { replace?: boolean } = {}) {
-  const n: Nav = { ...state.nav, ...next };
-  if (next.editor === undefined && ("deckId" in next || "cardId" in next || "bpId" in next)) n.editor = false;   // moving anywhere else closes the art editor
-  if (!isDesktop()) {
-    try { opts.replace ? history.replaceState(n, "") : history.pushState(n, ""); } catch { /* ignore */ }
+let historyIndex = 0;
+let transitionId = 0;
+function navDepth(n: Nav): number {
+  if (n.optimizer) return 7;
+  return n.updatePost ? 7 : (n.faq || n.updates) ? 6 : n.profile ? 5 : n.bpId ? 3 : n.cardId ? 2 : n.deckId ? 1 : 0;
+}
+function changeScreen(target: Nav, direction: "forward" | "back") {
+  const doc = document as Document & { startViewTransition?: (update: () => void) => { finished: Promise<unknown> } };
+  if (isDesktop() || state.nav.editor || target.editor || !doc.startViewTransition ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    set({ nav: target });
+    return;
   }
-  navPrev = state.nav;
-  set({ nav: n });
+  const id = ++transitionId;
+  const html = document.documentElement;
+  html.classList.remove("ctw-nav-forward", "ctw-nav-back");
+  html.classList.add(direction === "forward" ? "ctw-nav-forward" : "ctw-nav-back");
+  try {
+    const t = doc.startViewTransition(() => { flushSync(() => set({ nav: target })); });
+    void t.finished.finally(() => {
+      if (id === transitionId) html.classList.remove("ctw-nav-forward", "ctw-nav-back");
+    }).catch(() => undefined);
+  } catch {
+    html.classList.remove("ctw-nav-forward", "ctw-nav-back");
+    set({ nav: target });
+  }
 }
 
-/** Back, one level: browser history on mobile, direct state on desktop. */
+export function nav(next: Partial<Nav>, opts: { replace?: boolean } = {}) {
+  const n: Nav = { ...state.nav, ...next };
+  if (next.editor === undefined && ("deckId" in next || "cardId" in next || "bpId" in next)) n.editor = false;    
+  if (!isDesktop()) {
+    try {
+      if (opts.replace) history.replaceState({ ...n, __ctwIndex: historyIndex }, "");
+      else history.pushState({ ...n, __ctwIndex: ++historyIndex }, "");
+    } catch {   }
+  }
+  const direction = navDepth(n) < navDepth(state.nav) ? "back" : "forward";
+  navPrev = state.nav;
+  changeScreen(n, direction);
+}
+
 export function back() {
-  if (!isDesktop()) { history.back(); return; }
+  if (state.nav.updatePost) {
+    if (!isDesktop()) history.back();
+    else nav({ updatePost: undefined, updates: true, faq: false, profile: false }, { replace: true });
+    return;
+  }
+  if (state.nav.faq || state.nav.updates) {
+    if (!isDesktop()) history.back();
+    else nav({ faq: false, updates: false, profile: true }, { replace: true });
+    return;
+  }
   const n = state.nav;
-  if (n.profile) set({ nav: { ...n, profile: false } });
-  else if (n.editor) set({ nav: { ...n, editor: false } });
-  else if (n.bpId) set({ nav: { ...n, bpId: null } });
-  else if (n.cardId) set({ nav: { ...n, cardId: null } });
-  else if (n.deckId) set({ nav: { ...n, deckId: null } });
+  if (n.optimizer) { nav({optimizer:false},{replace:true}); return; }
+  let next: Nav;
+
+  if (n.profile) next = { ...n, profile: false };
+  else if (n.editor) next = { ...n, editor: false };
+  else if (n.bpId) next = { ...n, bpId: null };
+  else if (n.cardId) next = { ...n, cardId: null };
+  else if (n.deckId) next = { ...n, deckId: null };
+  else return;
+
+  nav(next, { replace: true });
 }
 
 let askLeave: ((then: () => void) => boolean) | null = null;
-/** The card screen registers its "Save Changes?" prompt here. Returns true when it took over. */
 export function setLeaveGuard(fn: typeof askLeave) { askLeave = fn; }
 
 export function requestBack() {
@@ -548,7 +595,6 @@ export function requestBack() {
   if (n.cardId && !n.bpId && !n.profile && askLeave && askLeave(back)) return;
   back();
 }
-/** Selecting something else while the open card has unsaved edits. */
 export function requestNav(next: Partial<Nav>, opts: { replace?: boolean } = {}) {
   const n = state.nav;
   const leavingCard = n.cardId && (next.cardId !== undefined ? next.cardId !== n.cardId : false || next.deckId !== undefined && next.deckId !== n.deckId);
@@ -557,33 +603,45 @@ export function requestNav(next: Partial<Nav>, opts: { replace?: boolean } = {})
 }
 
 export function initNavigation() {
+  const saved = restoreNavigationState();
+  const historical = history.state && typeof history.state === "object" && "deckId" in history.state ? history.state as Nav : null;
+  const restored = saved && (saved.deckId || saved.profile || saved.editor) ? saved : historical || saved;
+  if (restored) set({ nav: { ...state.nav, ...restored } });
+  const checkpoint = recoverFilePickerNav();
+  if (checkpoint?.deckId && checkpoint.cardId && checkpoint.bpId) {
+    set({ nav: { ...state.nav, ...checkpoint } });
+  }
   if (!isDesktop()) {
-    try { history.replaceState(state.nav, ""); } catch { /* ignore */ }
+    try { history.replaceState({ ...state.nav, __ctwIndex: historyIndex }, ""); } catch {   }
   }
   window.addEventListener("popstate", (e) => {
     if (isDesktop()) return;
     const target: Nav = (e.state && typeof e.state === "object" && "deckId" in e.state) ? e.state : { deckId: null, cardId: null, bpId: null, profile: false };
     const cur = state.nav;
-    // leaving a card (not into its blueprint) with unsaved edits → ask first. A card with nothing to save
-    // falls straight through to the navigation below (it used to bounce between history entries before it gave in).
+    if (filePickerIsOpen() && (cur.deckId !== target.deckId || cur.cardId !== target.cardId || cur.bpId !== target.bpId || !!cur.editor !== !!target.editor)) {
+      historyIndex += 1;
+      try { history.pushState({ ...cur, __ctwIndex: historyIndex }, ""); } catch {   }
+      return;
+    }
     if (cur.cardId && !cur.bpId && !target.cardId && askLeave) {
       if (askLeave(() => { history.back(); })) {
-        history.pushState(cur, "");                            // stay on the card until the person answers
+        history.pushState({ ...cur, __ctwIndex: ++historyIndex }, "");  
         return;
       }
     }
+    const nextIndex = typeof e.state?.__ctwIndex === "number" ? e.state.__ctwIndex : historyIndex - 1;
+    const direction = nextIndex < historyIndex ? "back" : "forward";
+    historyIndex = nextIndex;
     navPrev = cur;
-    set({ nav: target });
+    changeScreen(target, direction);
   });
   window.addEventListener("beforeunload", (e) => {
-    if (Object.values(state.local).some(deckHasUnsaved)) { /* edits are kept in this browser; no prompt needed */ }
+    if (Object.values(state.local).some(deckHasUnsaved)) {   }
     void e;
   });
 }
 export const _navPrev = () => navPrev;
 
-// ── editing helpers used by the screens ────────────────────────────────
-/** Quick edit with an undo checkpoint. Failures are toasted; returns false when the edit didn't happen. */
 export async function editQuick(deckId: string, cardId: string, fn: (rc: CardRec, rec: DeckRec) => void | Promise<void>): Promise<boolean> {
   try { await editCard(deckId, cardId, fn); return true; }
   catch (e: any) {
@@ -591,7 +649,6 @@ export async function editQuick(deckId: string, cardId: string, fn: (rc: CardRec
     log(`error: ${e?.message || e}`); toast(errorMessage(e), true); return false;
   }
 }
-/** Long edit with progress + Cancel + undo checkpoint; the card goes back exactly as it was if it fails or is cancelled. */
 export async function editAsync<T>(deckId: string, cardId: string, label: string, fn: (task: Task, rc: CardRec, rec: DeckRec) => Promise<T>): Promise<T | null> {
   return work(label, (task) => editCard(deckId, cardId, (rc, rec) => fn(task, rc, rec)));
 }

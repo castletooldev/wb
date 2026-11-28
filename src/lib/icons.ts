@@ -1,4 +1,3 @@
-// Castle's icon font (CastleIcon.ttf) and Material Symbols (weight 200, subset) codepoints, as used by CTA.
 export const CASTLE: Record<string, number> = {
   space: 0x0020, operator: 0xe900, operator_done: 0xe901, menu: 0xe902, announcement: 0xe903,
   announcement_thick: 0xe904, left_arrow: 0xe905, notifications: 0xe906, notifications_active: 0xe907,

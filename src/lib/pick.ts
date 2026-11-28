@@ -1,8 +1,9 @@
-/** Opens the browser's file picker. Resolves to null when the person cancels. */
+import { beginFilePickerCheckpoint, clearFilePickerCheckpoint } from "./pickerRecovery";
+import { get } from "./store";
+
 export function pickFile(extensions: string[]): Promise<File | null> {
   return pickFiles(extensions, false).then((fs) => fs[0] || null);
 }
-/** Same, but the person may choose several files (in the order the browser gives them). Resolves to [] when they cancel. */
 export function pickFiles(extensions: string[], multiple = true): Promise<File[]> {
   return new Promise((resolve) => {
     const input = document.createElement("input");
@@ -10,12 +11,13 @@ export function pickFiles(extensions: string[], multiple = true): Promise<File[]
     input.multiple = multiple;
     input.accept = extensions.map((e) => "." + e).join(",");
     input.style.display = "none";
+    beginFilePickerCheckpoint(get().nav);
     let done = false;
-    const finish = (f: File[]) => { if (!done) { done = true; input.remove(); resolve(f); } };
+    const finish = (f: File[]) => { if (!done) { done = true; clearFilePickerCheckpoint(); input.remove(); resolve(f); } };
     input.onchange = () => finish(Array.from(input.files || []));
     input.oncancel = () => finish([]);
     document.body.appendChild(input);
-    input.click();
+    try { input.click(); } catch { finish([]); }
   });
 }
 export function saveText(name: string, text: string) {

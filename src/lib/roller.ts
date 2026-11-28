@@ -1,19 +1,18 @@
-// Piano roller model + drawing for the Music tab (read-only, scrolls horizontally; port of CTA's piano_roller.py).
 import { collectNotes, stepSeconds, trackColors, voicesFromMusic } from "./synth";
 
-export const SM = 11;            // side margin: the needle handle may poke out of the box
-export const HM = 14;            // top margin: the handle sits half outside the box
-export const RATIO = 1.4;        // box height / width (7:5)
+export const SM = 11;             
+export const HM = 14;             
+export const RATIO = 1.4;         
 const MAX_CELL = 48, BLACK = new Set([1, 3, 6, 8, 10]);
 
 export interface RollerModel {
-  steps: Float64Array;           // note start in steps, ascending
-  rows: Int32Array;              // row of every note
-  tracks: Int32Array;            // track of every note
-  colors: string[];              // per track
+  steps: Float64Array;            
+  rows: Int32Array;               
+  tracks: Int32Array;             
+  colors: string[];               
   hi: number; tonal: number; hasDrums: boolean; rowCount: number;
-  end: number;                   // step of the last note
-  sec: number;                   // seconds per step
+  end: number;                    
+  sec: number;                    
 }
 
 export function buildModel(music: any, bpm: number): RollerModel | null {
@@ -43,7 +42,6 @@ export const maxScroll = (m: RollerModel, boxW: number, boxH: number) => Math.ma
 
 function lowerBound(a: Float64Array, v: number) { let lo = 0, hi = a.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (a[mid] < v) lo = mid + 1; else hi = mid; } return lo; }
 
-/** Rounded polygon (corners cut with arcTo), used for the needle handle. */
 function rpoly(g: CanvasRenderingContext2D, pts: number[][], r: number) {
   g.beginPath();
   const n = pts.length;
@@ -55,7 +53,6 @@ function rpoly(g: CanvasRenderingContext2D, pts: number[][], r: number) {
   g.closePath();
 }
 
-/** One frame on a canvas of (boxW + 2*SM) x (boxH + HM) CSS px, already scaled by the device pixel ratio. */
 export function drawRoller(g: CanvasRenderingContext2D, m: RollerModel, boxW: number, boxH: number, ox: number, needle: number, dpr: number) {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, boxW + 2 * SM, boxH + HM);
@@ -77,14 +74,14 @@ export function drawRoller(g: CanvasRenderingContext2D, m: RollerModel, boxW: nu
     for (let s = Math.ceil(a0 / every) * every; s <= a1; s += every) { const x = Math.round(X(s)) + 0.5; g.moveTo(x, 0); g.lineTo(x, boxH); }
     g.stroke();
   }
-  const sz = Math.max(2, c - 1);                                       // notes: plain squares, track color
+  const sz = Math.max(2, c - 1);                                        
   for (let i = lowerBound(m.steps, a0 - 1); i < m.steps.length; i++) {
     if (m.steps[i] > a1) break;
     g.fillStyle = m.colors[m.tracks[i]] || "#fff"; g.fillRect(X(m.steps[i]), Y(m.rows[i]), sz, sz);
   }
-  g.fillStyle = "#fff"; g.fillRect(Math.round(nx) - 0.75, 10, 1.5, boxH - 10);   // needle
+  g.fillStyle = "#fff"; g.fillRect(Math.round(nx) - 0.75, 10, 1.5, boxH - 10);    
   g.restore();
-  if (nx >= -SM && nx <= boxW + SM) {                                  // handle: half outside the box, tip on the needle
+  if (nx >= -SM && nx <= boxW + SM) {                                   
     rpoly(g, [[nx - 11, -13], [nx + 11, -13], [nx + 11, 0], [nx, 13], [nx - 11, 0]], 4);
     g.fillStyle = "#fff"; g.fill();
   }

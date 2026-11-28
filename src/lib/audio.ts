@@ -1,4 +1,3 @@
-// Sound → MP3 parts of < 30 s (Castle's limit) → upload → play-on-create loop rule. (CTA's media_av / attach_audio.)
 import { Mp3Encoder } from "@breezystack/lamejs";
 import * as api from "./api";
 import { OpError } from "./drawing";
@@ -6,8 +5,6 @@ import { Prog, NOOP, tick } from "./tasks";
 import { extOf, stemOf } from "./imaging";
 
 export const AUDIO_CHUNK_SECONDS = 30;
-/** Sound speed-up: the sound is sped up by 2^n (samples dropped, no filter, so it comes out bit-crushed), then played back 1/2^n as fast.
- *  Fewer 30 s parts are needed: every part holds 2^n times as much of the original. */
 export const AUDIO_SPEEDS = [1, 2, 4, 8, 16];
 export const speedFactor = (n: number) => AUDIO_SPEEDS[Math.max(0, Math.min(AUDIO_SPEEDS.length - 1, Math.trunc(n) || 0))];
 function decimate(ch: Int16Array, k: number): Int16Array {
@@ -47,7 +44,6 @@ function encodeMp3(l: Int16Array, r: Int16Array): Blob {
   if (end.length) chunks.push(new Uint8Array(end));
   return new Blob(chunks as BlobPart[], { type: "audio/mpeg" });
 }
-/** Same as encodeMp3, but hands the thread back every ~20 ms so the page keeps responding while a long sound encodes (lamejs is slow, esp. on phones). */
 async function encodeMp3Async(l: Int16Array, r: Int16Array, onFrac?: (f: number) => void): Promise<Blob> {
   const enc = new Mp3Encoder(2, 44100, 96), chunks: Uint8Array[] = [];
   let t = performance.now();
@@ -71,7 +67,6 @@ async function mp3Duration(f: Blob): Promise<number | null> {
 }
 
 export interface Part { blob: Blob; name: string }
-/** Convert `file`'s sound to MP3 part(s) of at most ~30 s each, in playback order. A short MP3 is returned untouched. */
 export async function splitAudioMp3(file: File, isVideo: boolean, prog: Prog = NOOP, speed = 0): Promise<Part[]> {
   const k = speedFactor(speed), already = !isVideo && extOf(file.name) === ".mp3";
   if (already && k === 1) { const d = await mp3Duration(file); if (d !== null && d <= AUDIO_CHUNK_SECONDS) return [{ blob: file, name: file.name }]; }
@@ -82,7 +77,6 @@ export async function splitAudioMp3(file: File, isVideo: boolean, prog: Prog = N
   return encodeSegments(decimate(l, k), decimate(r, k), isVideo ? "audio" : stemOf(file.name), prog);
 }
 
-/** Split 44.1 kHz stereo PCM into MP3 parts of < 30 s. */
 async function encodeSegments(l: Int16Array, r: Int16Array, stem: string, prog: Prog): Promise<Part[]> {
   const seg = Math.floor(AUDIO_SEGMENT_SECONDS * 44100), n = Math.max(1, Math.ceil(l.length / seg)), parts: Part[] = [];
   for (let i = 0; i < n; i++) {
@@ -94,10 +88,8 @@ async function encodeSegments(l: Int16Array, r: Int16Array, stem: string, prog: 
 }
 const floatToI16 = (f: Float32Array) => { const o = new Int16Array(f.length); for (let i = 0; i < f.length; i++) o[i] = Math.max(-32768, Math.min(32767, Math.round(f[i] * 32767))); return o; };
 
-/** Mono 44.1 kHz floats (e.g. rendered Music) → one full-length MP3 (no 30 s limit). */
 export function pcmToMp3(pcm: Float32Array): Blob { const i16 = floatToI16(pcm); return encodeMp3(i16, i16); }
 
-// ── rules ──────────────────────────────────────────────────────────────
 const playSound = (uploadUrl: string, rate = 1) => ({
   name: "play sound", behaviorId: 16,
   params: { type: "library", playbackRate: rate, amplitude: 1, pan: 0, recordingUrl: "", uploadUrl, category: "random", seed: 1337, mutationSeed: 0, mutationAmount: 5, midiNote: 60, waveform: "square", attack: 0, release: 0.4, wait: true },
@@ -145,7 +137,6 @@ const failure = (e: any, log: (m: string) => void) => {
   return { ok: false, error: String(e?.message || e) };
 };
 
-/** Upload `src`'s sound and add a play-on-create loop rule to `actor`. Returns false (actor untouched) on failure. */
 export async function attachAudio(actor: any, src: File, isVideo: boolean, prog: Prog, log: (m: string) => void, speed = 0): Promise<{ ok: boolean; error?: string }> {
   try {
     prog.say(isVideo ? "Extracting audio" : `Converting ${src.name}`, 0);
@@ -155,7 +146,6 @@ export async function attachAudio(actor: any, src: File, isVideo: boolean, prog:
   } catch (e: any) { return failure(e, log); }
 }
 
-/** Same as attachAudio, for already-rendered mono 44.1 kHz floats (Music → Sound). */
 export async function attachPcm(actor: any, pcm: Float32Array, stem: string, prog: Prog, log: (m: string) => void): Promise<{ ok: boolean; error?: string }> {
   try {
     prog.say("Encoding sound", 0);

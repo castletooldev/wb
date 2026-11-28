@@ -1,6 +1,5 @@
 import { Toaster as Sonner } from "sonner";
 
-// Castle snackbar: black, thin separator outline, small white text.
 export function Toaster() {
   return (
     <Sonner

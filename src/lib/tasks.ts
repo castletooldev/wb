@@ -1,4 +1,3 @@
-// Cooperative cancel + progress for long jobs (port of CTA's tasks.py).
 export class Cancelled extends Error {
   constructor() { super("Cancelled"); this.name = "Cancelled"; }
 }
@@ -6,9 +5,7 @@ export class Cancelled extends Error {
 export interface Prog {
   check(): void;
   say(message: string, frac?: number | null): void;
-  /** i = items done so far out of n */
   step(i: number, n: number, message?: string): void;
-  /** maps this task's inner 0..1 onto a slice of the whole job */
   sub(a: number, b: number): Prog;
 }
 
@@ -43,7 +40,6 @@ function slice(root: Task, lo: number, hi: number): Prog {
   };
 }
 
-/** For ops called without a task (previews). */
 export const NOOP: Prog = { check() {}, say() {}, step() {}, sub() { return NOOP; } };
 
 export const tick = () => new Promise<void>((r) => setTimeout(r, 0));

@@ -1,4 +1,3 @@
-// Card bar (undo / redo / settings, Save) shared by the card screen and the blueprint screen, plus the card dialogs.
 import { useEffect } from "react";
 import { CI, ColorField, IconButton, NumberBox, PillButton, Swatch, TextAction, showDialog } from "./widgets";
 import { DANGER, MAJOR, MINOR1, SEP, WARN } from "@/lib/theme";
@@ -7,16 +6,16 @@ import { cardBackground, cardTempo, setCardBackground, setCardTempo } from "@/li
 import { pickFile } from "@/lib/pick";
 import { SCENE_UPLOAD_LIMIT } from "@/lib/api";
 import * as api from "@/lib/api";
+import { openSizeOptimizer } from "@/components/SizeOptimizer";
 
 const SIDE = 88;
 
-/** How full the card is against Castle's 50 MB upload limit: white under 50%, yellow over 50%, red over 75%. */
 function SizeMeter({ deckId, cardId }: { deckId: string; cardId: string }) {
   const bytes = cardBytes(deckId, cardId), frac = bytes / SCENE_UPLOAD_LIMIT, pct = Math.round(frac * 100);
   const color = frac > 0.75 ? DANGER : frac > 0.5 ? WARN : MAJOR, size = 32, stroke = 3, r = (size - stroke) / 2, c = 2 * Math.PI * r;
   const label = `${(bytes / 1048576).toFixed(2)} MB of ${SCENE_UPLOAD_LIMIT / 1048576} MB`;
   return (
-    <div className="flex shrink-0 items-center justify-center" style={{ width: 36, height: 40 }} title={label} aria-label={label} role="img">
+    <button type="button" onClick={() => openSizeOptimizer(deckId, cardId)} className="flex shrink-0 items-center justify-center rounded-lg hover:bg-accent active:bg-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-white" style={{ width: 36, height: 40 }} title={`${label}. Tap for lossless optimization`} aria-label={`${label}. Open size optimizer`}>
       <div className="relative" style={{ width: size, height: size }}>
         <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">
           <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={SEP} strokeWidth={stroke} />
@@ -24,7 +23,7 @@ function SizeMeter({ deckId, cardId }: { deckId: string; cardId: string }) {
         </svg>
         <span className="absolute inset-0 flex items-center justify-center font-bold leading-none" style={{ color, fontSize: pct > 99 ? 8 : 9 }}>{`${Math.min(pct, 999)}%`}</span>
       </div>
-    </div>
+    </button>
   );
 }
 
@@ -59,7 +58,6 @@ export function cardSettingsDialog(deckId: string, cardId: string) {
   if (!rc) return;
   const v = { bg: cardBackground(rc), tempo: `${+cardTempo(rc).toPrecision(12)}` };
   let dlg = 0;
-  // Writes the dialog's values into the card (not to Castle). Does nothing when nothing differs.
   const apply = (quiet = false) => {
     const cur = cardOf(deckId, cardId)!;
     let t = parseFloat(v.tempo);
@@ -102,7 +100,6 @@ const Row = ({ icon, children }: { icon: string; children: React.ReactNode }) =>
   <div className="flex items-center"><div style={{ width: 34 }}><CI name={icon} size={22} color={MINOR1} /></div>{children}</div>
 );
 
-/** "Save Changes?" when leaving a card that has unsaved edits. Returns true when it asked (then runs `then` after the answer). */
 export function askSaveChanges(deckId: string, cardId: string, then: () => void): boolean {
   const rc = cardOf(deckId, cardId);
   if (!rc || !cardDirty(rc)) return false;
@@ -115,7 +112,6 @@ export function askSaveChanges(deckId: string, cardId: string, then: () => void)
   return true;
 }
 
-/** While a card is open, leaving it (back, another card, another deck) goes through the Save Changes? prompt. */
 export function useLeaveGuard(deckId: string | null, cardId: string | null) {
   useEffect(() => {
     if (!deckId || !cardId) return;

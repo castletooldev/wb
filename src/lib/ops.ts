@@ -1,5 +1,3 @@
-// Blueprint operations: import media / MIDI / audio, text props, card settings.
-// Port of CTA's blueprint_ops.py + the conversion half of castletool_core.py, working on scene data in memory.
 import { uuid } from "./uuid";
 import type { CardRec, DeckRec } from "./db";
 import { OpError, applyDrawing, d2Of, drawFrame, makeCanvas, sceneBounds, layersOf, frameCount } from "./drawing";
@@ -16,7 +14,6 @@ import { log } from "./store";
 
 export const SVG_UNITS_PER_EM = 10;
 
-// ── blueprint access ───────────────────────────────────────────────────
 export const libraryOf = (rc: CardRec): Record<string, any> => (rc.scene?.snapshot?.library || {});
 export const isBlueprint = (e: any) => e && (!e.entryType || e.entryType === "actorBlueprint");
 export function blueprintsOf(rc: CardRec | undefined): any[] {
@@ -65,17 +62,14 @@ export function setTextProps(bp: any, props: Record<string, any>) {
   Object.assign(t, props);
 }
 
-// ── layers ─────────────────────────────────────────────────────────────
 export const drawingOf = (bp: any) => d2Of(bp);
 async function putDrawing(actor: any, d2: any, layer: string | null) {
   const comps = actor.actorBlueprint.components;
   comps.Drawing2 = await applyDrawing(comps.Drawing2, d2, layer);
-  // Every layer of a drawing shares one frame counter: a shorter layer is empty past its own last frame.
   const own = layersOf(d2)[0]?.frames?.length || 0, total = frameCount(comps.Drawing2);
   if (layer !== null && own > 1 && own < total) log(`note: this layer has ${own} frames but the drawing has ${total}, so frames ${own + 1}-${total} are empty on this layer.`);
 }
 
-// ── forking extra actors ───────────────────────────────────────────────
 function forkActor(rc: CardRec, base: any, name: string) {
   const nw = structuredClone(base);
   nw.entryId = uuid();
@@ -84,16 +78,14 @@ function forkActor(rc: CardRec, base: any, name: string) {
   libraryOf(rc)[nw.entryId] = nw;
   return nw;
 }
-/** The first successful file goes into the selected actor; each one after that goes into a fresh fork of the actor as it was before. */
 function nextTarget(rc: CardRec, actor: any, base: any, used: boolean, name: string): [any, boolean] {
   return used ? [forkActor(rc, base, name), false] : [actor, true];
 }
 
-// ── media ──────────────────────────────────────────────────────────────
 export interface MediaOpts {
   layout: "frames" | "separate"; no_scale: boolean; scale: number; smooth: boolean; every: number; quantize: number;
   svg_style: "vector" | "bitmap"; svg_scale: number; steps: number; color: number[] | null; fallback_color: number[] | null; fps: number; want_audio: boolean;
-  fixed_px: boolean; pixel_size: number;      // Fixed Pixel Size: every image pixel is `pixel_size` Castle units wide, never resampled
+  fixed_px: boolean; pixel_size: number;       
 }
 export const DEFAULT_MEDIA_OPTS: MediaOpts = {
   layout: "frames", no_scale: false, scale: 1, smooth: false, every: 1, quantize: 0, svg_style: "vector", svg_scale: 1, steps: 16, color: null, fallback_color: null, fps: 4, want_audio: true, fixed_px: false, pixel_size: 0.1,
@@ -131,7 +123,7 @@ async function fixedDensityScale(files: File[], ico: Map<File, img.IcoSize>, cat
     try {
       if (cat === "vector") { const [, , vw, vh] = svgDims(await parseSvgFile(f)); dims.push(img.scaledSize([vw, vh], svgScale)); }
       else dims.push(await img.nativeSize(f, "image", ico.get(f)));
-    } catch { /* skip */ }
+    } catch {   }
   }
   return dims.length ? Math.max(1, Math.round(Math.max(...dims.map((d) => Math.max(...d))) / 20)) : null;
 }
@@ -141,11 +133,9 @@ async function mediaState(o: MediaOpts, cat: img.Cat, files: File[], ico: Map<Fi
   const fixedPx = !!o.fixed_px && (cat !== "vector" || bitmap) && cat !== "audio" && cat !== "font";
   if (fixedPx && !(+o.pixel_size > 0)) throw new OpError("Pixel size must be greater than 0.");
   const st: State = {
-    // Fixed Pixel Size keeps pictures at their own pixel size (a vector drawn as bitmap is still rasterized at its Scale)
     scale: cat !== "vector" || bitmap ? (fixedPx && cat !== "vector" ? 1 : +o.scale) : 1, every: Math.max(1, Math.trunc(+o.every) || 1), quantize: Math.trunc(+o.quantize) || 0,
     svg_scale: +o.svg_scale * SVG_UNITS_PER_EM, steps: Math.max(2, Math.trunc(+o.steps) || 16), color: o.color, smooth: !!o.smooth, bitmap,
     fallback_color: o.fallback_color, fixed_scale: null,
-    // several pictures of different sizes keep their own sizes, so they all end up with the same pixel size
     no_scale: (!!o.no_scale || fixedPx) && multi && (cat === "image" || cat === "vector") && (cat === "image" || bitmap),
   };
   if (!(st.scale > 0) || !(+o.svg_scale > 0)) throw new OpError("Scale must be greater than 0.");
@@ -153,7 +143,7 @@ async function mediaState(o: MediaOpts, cat: img.Cat, files: File[], ico: Map<Fi
     for (const f of files) if (needsFallbackColor(await parseSvgFile(f), st.bitmap)) { st.fallback_color = [0, 0, 0, 1]; break; }
   }
   if (st.no_scale) st.fixed_scale = await fixedDensityScale(files, ico, cat, st.scale);
-  if (fixedPx) st.fixed_scale = 1 / +o.pixel_size;       // pixels per Castle unit
+  if (fixedPx) st.fixed_scale = 1 / +o.pixel_size;        
   return st;
 }
 
@@ -247,7 +237,6 @@ async function renderSvgFramesActor(files: File[], st: State, fps: number, prog:
   return { d2: img.buildDrawing2(frames, fps, width, height, frames.length > 1 ? "loop" : "still", sizes, st.fixed_scale), summary: `SVG ready: bitmap, ${frames.length} frame(s), ${fps} FPS, ${st.no_scale ? "sizes kept" : `${width}×${height}px`}` };
 }
 
-/** Preview: the Drawing2 an import would draw, for ONE frame (never the whole video / animation). */
 export async function previewMedia(info: MediaInfo, optsIn: Partial<MediaOpts>, frame = 0): Promise<any | null> {
   const o = { ...DEFAULT_MEDIA_OPTS, ...optsIn }, cat = info.category;
   if (cat === "audio" || cat === "font") return null;
@@ -321,7 +310,6 @@ export async function importMedia(ctx: Ctx, info: MediaInfo, optsIn: Partial<Med
   return { written, warnings };
 }
 
-// ── MIDI → Music ───────────────────────────────────────────────────────
 export async function importMidi(ctx: Ctx, file: File, prog: Prog, volumeOffset = 0) {
   let mid;
   try { mid = readMidi(new Uint8Array(await file.arrayBuffer())); } catch (e: any) { throw new OpError(`Could not read MIDI: ${e?.message || e}`); }
@@ -335,7 +323,6 @@ export async function importMidi(ctx: Ctx, file: File, prog: Prog, volumeOffset 
   return music;
 }
 
-// ── audio ──────────────────────────────────────────────────────────────
 export async function importAudio(ctx: Ctx, info: MediaInfo, prog: Prog, speed = 0): Promise<string[]> {
   if (!getToken()) throw new OpError("Sign in first: audio is uploaded to Castle.");
   const actor = libraryOf(ctx.rc)[ctx.entryId];
@@ -358,10 +345,8 @@ export async function importAudio(ctx: Ctx, info: MediaInfo, prog: Prog, speed =
   return written;
 }
 
-// ── Music → Sound / MP3 ────────────────────────────────────────────────
 export const hasMusic = (bp: any) => !!components(bp).Music?.song?.tracks?.length;
 
-/** The blueprint's Music rendered to one full-length MP3 (download). */
 export function exportMusicMp3(rc: CardRec, entryId: string): Blob {
   const music = components(libraryOf(rc)[entryId]).Music;
   if (!music) throw new OpError("This blueprint has no music.");
@@ -370,7 +355,6 @@ export function exportMusicMp3(rc: CardRec, entryId: string): Blob {
   return pcmToMp3(pcm);
 }
 
-/** Render Music → MP3 → upload as the blueprint's sound (replacing any sound rule), then delete the Music component. */
 export async function musicToSound(ctx: Ctx, prog: Prog): Promise<boolean> {
   if (!getToken()) throw new OpError("Sign in first: sound is uploaded to Castle.");
   const actor = libraryOf(ctx.rc)[ctx.entryId], music = components(actor).Music;
@@ -386,7 +370,6 @@ export async function musicToSound(ctx: Ctx, prog: Prog): Promise<boolean> {
   return true;
 }
 
-// ── card settings ──────────────────────────────────────────────────────
 export function rgbaOfHex(hex: string) {
   const h = hex.trim().replace(/^#/, "");
   return { r: Math.round((parseInt(h.slice(0, 2), 16) / 255) * 1e5) / 1e5, g: Math.round((parseInt(h.slice(2, 4), 16) / 255) * 1e5) / 1e5, b: Math.round((parseInt(h.slice(4, 6), 16) / 255) * 1e5) / 1e5, a: 1 };

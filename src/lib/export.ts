@@ -1,12 +1,10 @@
-// Export one layer of a Drawing2 as a PNG, or as an APNG when the drawing has several frames.
 import { zlibSync } from "fflate";
 import { OpError, blankFrame, frameCount, layersOf, loadPng, makeCanvas, segPts } from "./drawing";
 
-const VECTOR_PX_PER_UNIT = 32;      // vector-only layers have no pixel grid of their own
+const VECTOR_PX_PER_UNIT = 32;       
 const STROKE_UNITS = 0.28;
 const MAX_PIXELS = 64_000_000;
 
-// ── PNG / APNG encoding ────────────────────────────────────────────────
 const CRC = (() => {
   const t = new Uint32Array(256);
   for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
@@ -27,11 +25,10 @@ function chunk(type: string, data: Uint8Array): Uint8Array {
 }
 function compress(rgba: Uint8ClampedArray, w: number, h: number): Uint8Array {
   const raw = new Uint8Array((w * 4 + 1) * h);
-  for (let y = 0; y < h; y++) raw.set(rgba.subarray(y * w * 4, (y + 1) * w * 4), y * (w * 4 + 1) + 1);   // filter byte 0
+  for (let y = 0; y < h; y++) raw.set(rgba.subarray(y * w * 4, (y + 1) * w * 4), y * (w * 4 + 1) + 1);    
   return zlibSync(raw, { level: 6 });
 }
 
-/** One frame → plain PNG; several → APNG that loops forever at `fps`. Every frame is full size (w×h RGBA). */
 export function encodePng(frames: Uint8ClampedArray[], w: number, h: number, fps: number): Uint8Array {
   const sig = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]), ihdr = chunk("IHDR", cat(u32(w, h), Uint8Array.from([8, 6, 0, 0, 0])));
   const parts: Uint8Array[] = [sig, ihdr];
@@ -41,7 +38,7 @@ export function encodePng(frames: Uint8ClampedArray[], w: number, h: number, fps
     let seq = 0;
     parts.push(chunk("acTL", u32(frames.length, 0)));
     frames.forEach((f, i) => {
-      parts.push(chunk("fcTL", cat(u32(seq++, w, h, 0, 0), u16(num), u16(den), Uint8Array.from([0, 0]))));   // dispose none, blend source
+      parts.push(chunk("fcTL", cat(u32(seq++, w, h, 0, 0), u16(num), u16(den), Uint8Array.from([0, 0]))));    
       const z = compress(f, w, h);
       parts.push(i === 0 ? chunk("IDAT", z) : chunk("fdAT", cat(u32(seq++), z)));
     });
@@ -50,12 +47,11 @@ export function encodePng(frames: Uint8ClampedArray[], w: number, h: number, fps
   return cat(...parts);
 }
 
-// ── rendering one layer ────────────────────────────────────────────────
 const frameOf = (layer: any, i: number) => {
   const fs = layer.frames || [];
   let j = Math.min(i, fs.length - 1);
   if (j < 0) return blankFrame();
-  while (j > 0 && fs[j]?.isLinked) j--;       // looping frames look like the frame before them
+  while (j > 0 && fs[j]?.isLinked) j--;        
   return fs[j] || blankFrame();
 };
 
@@ -67,8 +63,7 @@ export async function exportLayer(d2: any, layerId: string): Promise<LayerExport
   const n = Math.max(1, frameCount(d2)), ppu = +d2.drawData.fillPixelsPerUnit || 1;
   const picked = Array.from({ length: n }, (_, i) => frameOf(layer, i));
   const hasBitmap = picked.some((f) => f.fillPng);
-  const k = hasBitmap ? ppu : VECTOR_PX_PER_UNIT;       // pixels per Castle unit
-  // bounds of everything the layer draws, in output pixels (all frames share one canvas so an APNG lines up)
+  const k = hasBitmap ? ppu : VECTOR_PX_PER_UNIT;        
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   const grow = (a: number, b: number, c: number, d: number) => { x0 = Math.min(x0, a); y0 = Math.min(y0, b); x1 = Math.max(x1, c); y1 = Math.max(y1, d); };
   for (const f of picked) {

@@ -1,4 +1,3 @@
-// Piano roller of the Music tab: read-only, scrolls horizontally, needle follows the song (port of CTA's piano_roller.py).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CI, InfoNote, Minor } from "@/components/widgets";
 import { Button } from "@/components/ui/button";
@@ -9,7 +8,6 @@ import { cn } from "@/lib/utils";
 
 const MAX_W = 560;
 
-/** Castle's toggle look on a shadcn Button: dark with gray outline when off, white with black icon when on. */
 function BoxButton({ on, label, onClick, top, children }: { on: boolean; label: string; onClick: () => void; top: number; children: React.ReactNode }) {
   return (
     <Button variant="icon" title={label} aria-label={label} onClick={onClick}
@@ -46,7 +44,7 @@ export function PianoRoller({ music, bpm }: { music: any; bpm: number }) {
     let raf = 0, wasPlaying = false;
     const frame = () => {
       const lim = maxScroll(model, boxW, boxH), c = cellOf(model, boxH), p = eng.playing;
-      if (s.mode === "needle") {                                       // edge auto-scroll while scrubbing
+      if (s.mode === "needle") {                                        
         if (s.lastX > SM + boxW - 28) { s.ox = Math.min(lim, s.ox + 8); s.needle = Math.max(0, (s.lastX - SM + s.ox) / c); s.dirty = true; }
         else if (s.lastX < SM + 28 && s.ox > 0) { s.ox = Math.max(0, s.ox - 8); s.needle = Math.max(0, (s.lastX - SM + s.ox) / c); s.dirty = true; }
       } else if (p) {

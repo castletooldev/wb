@@ -1,5 +1,3 @@
-// Fonts for the art editor's text layers. The bundled fonts are plain @font-face rules (index.css); a font file the person uploads is
-// registered with the browser under a fresh family name. (The old vector/bitmap "font to frames" importer is gone: text layers replace it.)
 import { extOf } from "./imaging";
 
 function eotToSfnt(raw: Uint8Array): Uint8Array {
@@ -13,7 +11,6 @@ function eotToSfnt(raw: Uint8Array): Uint8Array {
   return data;
 }
 let faceN = 0;
-/** Register an uploaded .ttf / .otf / .woff / .eot with the browser. Throws when the file isn't a usable font. */
 export async function registerFont(file: File): Promise<{ family: string; label: string }> {
   let bytes: ArrayBuffer = await file.arrayBuffer();
   if (extOf(file.name) === ".eot") bytes = eotToSfnt(new Uint8Array(bytes)).buffer as ArrayBuffer;

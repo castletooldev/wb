@@ -1,4 +1,3 @@
-// Settings for a picked media file, with a preview that follows the settings (port of CTA's ImportDialog).
 import { useEffect, useRef, useState } from "react";
 import { CI, ColorField, InfoNote, Minor, NumberBox, PillButton, TextAction, showDialog } from "./widgets";
 import { Switch } from "@/components/ui/switch";
@@ -8,6 +7,7 @@ import { OpError, drawFrame, makeCanvas, sceneBounds } from "@/lib/drawing";
 import * as ops from "@/lib/ops";
 import { editAsync, cardOf, toast, log } from "@/lib/store";
 import { Task } from "@/lib/tasks";
+import { VideoPreview } from "@/editor/MediaWizard";
 
 type Vals = Record<string, any>;
 
@@ -61,8 +61,8 @@ function Body({ deckId, cardId, entryId, file, info, layer, onImported, close }:
     } };
   };
 
-  // live preview, debounced; a newer setting makes the running render pointless
   useEffect(() => {
+    if (cat === "video") { setReady(true); return; }  
     const t = ++token.current;
     const h = window.setTimeout(async () => {
       let c;
@@ -119,7 +119,7 @@ function Body({ deckId, cardId, entryId, file, info, layer, onImported, close }:
       if (res.warnings.length) { msg = `Imported, but ${res.warnings.join("; ")}.`; log("warning: " + msg); }
       toast(msg);
       onImported?.();
-    } else setVals((o) => ({ ...o }));       // cancelled or failed: the dialog stays, settings kept
+    } else setVals((o) => ({ ...o }));        
   };
   (Body as any).doImport = doImport;
 
@@ -163,8 +163,8 @@ function Body({ deckId, cardId, entryId, file, info, layer, onImported, close }:
 
   return (
     <div className="flex flex-col gap-3.5 overflow-y-auto" style={{ width: 300, maxHeight: "min(520px, 66vh)" }}>
-      <div className="flex justify-center"><div className="flex items-center justify-center" style={{ width: 220, height: 220, opacity: ready ? 1 : 0.4 }}><canvas ref={cv} width={400} height={400} style={{ width: 200, height: 200 }} /></div></div>
-      {n > 1 && (
+      <div className="flex justify-center">{cat === "video" ? <div className="w-full"><VideoPreview file={info.files[0]} /></div> : <div className="flex items-center justify-center" style={{ width: 220, height: 220, opacity: ready ? 1 : 0.4 }}><canvas ref={cv} width={400} height={400} style={{ width: 200, height: 200 }} /></div>}</div>
+      {n > 1 && cat !== "video" && (
         <div className="flex items-center gap-2">
           <Slider min={1} max={n} step={1} value={[dragFrame ?? shown + 1]} onValueChange={(v) => setDragFrame(v[0])} onValueCommit={(v) => { setDragFrame(null); setFrame(v[0] - 1); }} />
           <Minor className="w-16 text-right">{`${dragFrame ?? shown + 1} / ${n}`}</Minor>
@@ -176,7 +176,6 @@ function Body({ deckId, cardId, entryId, file, info, layer, onImported, close }:
 }
 
 export function openImportDialog(a: { deckId: string; cardId: string; entryId: string; file: File; info: ops.MediaInfo; layer: string | null; onImported?: () => void }) {
-  // the Import button lives in the dialog's action row, so the body exposes its handler through a ref-like hook
   const handle: { go?: () => void } = {};
   showDialog("Upload", (close) => <BodyWithAction {...a} close={close} handle={handle} />, {
     actions: () => <div className="pr-2"><PillButton label="Import" filled onClick={() => handle.go?.()} /></div>,

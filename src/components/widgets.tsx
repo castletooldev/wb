@@ -1,4 +1,3 @@
-// Reusable controls, shadcn/ui flavoured with Castle's look (port of CTA's widgets.py / theme.py).
 import * as React from "react";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
@@ -10,7 +9,6 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/compone
 import { closeDialog, openDialog, ui, useApp, get } from "@/lib/store";
 import { Task } from "@/lib/tasks";
 
-// ── icons & text ───────────────────────────────────────────────────────
 export function CI({ name, size = 22, color, className }: { name: string; size?: number; color?: string; className?: string }) {
   return <span aria-hidden className={cn("inline-block shrink-0 text-center leading-none select-none", className)} style={{ fontFamily: "CastleIcons", fontSize: size, color, width: size, height: size, lineHeight: `${size}px` }}>{String.fromCodePoint(CASTLE[name] ?? 0x20)}</span>;
 }
@@ -28,7 +26,6 @@ export function IconButton({ children, onClick, tooltip, size = 40, disabled, cl
 export function CircleButton({ children, onClick, size = 30, disabled }: { children: React.ReactNode; onClick?: () => void; size?: number; disabled?: boolean }) {
   return <button type="button" disabled={disabled} onClick={onClick} className="flex shrink-0 items-center justify-center rounded-full border border-border hover:bg-accent disabled:opacity-30" style={{ width: size, height: size }}>{children}</button>;
 }
-/** Monochrome pill. Filled = white with black text. `busy` shows a throbber in place of the label. */
 export function PillButton({ label, onClick, icon, disabled, filled, busy, width, color, className }: { label: string; onClick?: () => void; icon?: React.ReactNode; disabled?: boolean; filled?: boolean; busy?: boolean; width?: number | string; color?: string; className?: string }) {
   const off = disabled || busy;
   return (
@@ -46,7 +43,6 @@ export function InfoNote({ children, size = 12 }: { children: React.ReactNode; s
 }
 export const Separator = () => <div className="h-px w-full shrink-0" style={{ background: SEP }} />;
 
-// ── card / deck thumbnails ─────────────────────────────────────────────
 export function Swatch({ bg, width, cover }: { bg: string; width: number; cover?: string }) {
   const [broken, setBroken] = useState(false);
   useEffect(() => setBroken(false), [cover]);
@@ -56,7 +52,6 @@ export function Swatch({ bg, width, cover }: { bg: string; width: number; cover?
     </div>
   );
 }
-/** A card swatch as wide as its container (the deck's 3-per-row grid). */
 export function FitSwatch({ bg, cover }: { bg: string; cover?: string }) {
   const ref = useRef<HTMLDivElement>(null), [w, setW] = useState(104);
   useEffect(() => {
@@ -71,17 +66,19 @@ export function Avatar({ size = 36, ring = true }: { size?: number; ring?: boole
   const { avatarUrl, token, user } = useApp();
   const [broken, setBroken] = useState(false);
   useEffect(() => setBroken(false), [avatarUrl]);
-  const pad = ring ? 1 : 0, inner = size - 2 * (pad + (ring ? 1 : 0)), signed = !!token && !!user;
-  const pic = (
-    <img src={signed && avatarUrl && !broken ? avatarUrl : "icons/default-profile.png"} width={inner} height={inner} alt="" draggable={false}
-      onError={() => setBroken(true)} className="rounded-full object-cover" style={{ width: inner, height: inner }} />
-  );
-  if (!ring) return pic;
-  return <div className="flex items-center justify-center rounded-full border" style={{ width: size, height: size, padding: pad, borderColor: SEP }}>{pic}</div>;
+  const signed = !!token && !!user;
+  const src = signed && avatarUrl && !broken ? avatarUrl : "icons/default-profile.png";
+  if (!ring) return <img src={src} width={size} height={size} alt="Profile picture" draggable={false}
+    onError={() => setBroken(true)} className="block shrink-0 rounded-full object-cover"
+    style={{ width: size, height: size, objectPosition: "center", transform: "none" }} />;
+  return <span className="inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full border"
+    style={{ width: size, height: size, padding: 2, borderColor: SEP, boxSizing: "border-box" }}>
+    <img src={src} alt="" draggable={false} onError={() => setBroken(true)}
+      className="block h-full w-full rounded-full object-cover"
+      style={{ objectPosition: "center", transform: "none", minWidth: 0, minHeight: 0 }} />
+  </span>;
 }
 
-// ── dialogs ────────────────────────────────────────────────────────────
-/** Modal with a ✕ at the top left and the title to its right; confirm buttons go in `actions`. */
 export function AppDialog({ heading, children, actions, onClose, closable = true, width }: { heading?: string | null; children?: React.ReactNode; actions?: React.ReactNode; onClose: () => void; closable?: boolean; width?: number }) {
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
@@ -124,7 +121,6 @@ export function DialogHost() {
   return <>{dialogs.map((d) => <React.Fragment key={d.id}>{d.render(() => closeDialog(d.id))}</React.Fragment>)}</>;
 }
 
-/** Greyed-out screen with a circular meter, the percentage below it and a status line. */
 export function ProgressOverlay() {
   const { progress } = useApp();
   return progress ? <ProgressView task={progress} /> : null;
@@ -148,7 +144,6 @@ function ProgressView({ task }: { task: Task }) {
   );
 }
 
-// ── number box ─────────────────────────────────────────────────────────
 export function NumberBox({ label, value, onChange, step = 1, minimum, maximum, decimals = 0, width = 170, enabled = true }: { label?: string; value: number | string; onChange: (v: string) => void; step?: number; minimum?: number; maximum?: number; decimals?: number; width?: number; enabled?: boolean }) {
   const fmt = (v: any) => (typeof v === "number" ? String(+v.toPrecision(12)) : String(v));
   const [text, setText] = useState(fmt(value));
@@ -169,7 +164,6 @@ export function NumberBox({ label, value, onChange, step = 1, minimum, maximum, 
   );
 }
 
-// ── color ──────────────────────────────────────────────────────────────
 export const normHex = (v: string, d = "#000000") => {
   let t = (v || "").trim().replace(/^#/, "");
   if (/^[0-9a-fA-F]{3}$/.test(t)) t = [...t].map((c) => c + c).join("");
@@ -192,7 +186,6 @@ export const contrastBg = (color: string) => {
   return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2] < 0.179 ? "#ffffff" : "#000000";
 };
 
-/** Swatch with the hex number to its right. Tap for a picker. */
 export function ColorField({ value, onChange, enabled = true }: { value: string; onChange: (v: string) => void; enabled?: boolean }) {
   const v = normHex(value);
   return (
@@ -205,7 +198,7 @@ export function ColorField({ value, onChange, enabled = true }: { value: string;
 
 const WHEEL = 240, RING = 24, DIAMOND = 120, KNOB = 24, TRACK_W = 156;
 
-function GradientSlider({ label, max, value, onChange, colors }: { label: string; max: number; value: number; onChange: (v: number) => void; colors: string[] }) {
+function GradientSlider({ label, max, value, onChange, colors, checkerboard = false }: { label: string; max: number; value: number; onChange: (v: number) => void; colors: string[]; checkerboard?: boolean }) {
   const ref = useRef<HTMLDivElement>(null), drag = useRef(false);
   const touch = (e: React.PointerEvent) => { const r = ref.current!.getBoundingClientRect(); onChange(Math.max(0, Math.min(1, (e.clientX - r.left - KNOB / 2) / TRACK_W)) * max); };
   return (
@@ -214,7 +207,7 @@ function GradientSlider({ label, max, value, onChange, colors }: { label: string
       <div ref={ref} className="relative touch-none" style={{ width: TRACK_W + KNOB, height: KNOB }}
         onPointerDown={(e) => { drag.current = true; (e.target as Element).setPointerCapture(e.pointerId); touch(e); }}
         onPointerMove={(e) => { if (drag.current) touch(e); }} onPointerUp={() => { drag.current = false; }}>
-        <div className="absolute rounded-[7px] border" style={{ top: (KNOB - 14) / 2, left: KNOB / 2, width: TRACK_W, height: 14, background: `linear-gradient(to right, ${colors.join(",")})`, borderColor: SEP }} />
+        <div className="absolute rounded-[7px] border" style={{ top: (KNOB - 14) / 2, left: KNOB / 2, width: TRACK_W, height: 14, background: checkerboard ? undefined : `linear-gradient(to right, ${colors.join(",")})`, backgroundImage: checkerboard ? `linear-gradient(to right, ${colors[0]}, transparent), conic-gradient(#777 25%, #bbb 0 50%, #777 0 75%, #bbb 0)` : undefined, backgroundSize: checkerboard ? "100% 100%, 12px 12px" : undefined, borderColor: SEP }} />
         <div className="absolute top-0 rounded-full bg-white" style={{ width: KNOB, height: KNOB, left: max ? (value / max) * TRACK_W : 0, boxShadow: "0 0 3px rgba(0,0,0,.6)" }} />
       </div>
       <span className="w-[34px] text-right text-xs" style={{ color: MINOR1 }}>{Math.round(value)}</span>
@@ -247,15 +240,25 @@ function ColorPicker({ current, onPick, close }: { current: string; onPick: (v: 
   );
 }
 
-/** The picker itself. With `ok` it is the dialog's body (close button + OK); without it it is used inline (art editor dropdown)
- *  and every change goes to `onChange`. */
-export function ColorPanel({ current, onChange, ok }: { current: string; onChange: (v: string) => void; ok?: () => void }) {
+export function ColorPanel({ current, onChange, ok, alpha, onAlphaChange }: { current: string; onChange: (v: string) => void; ok?: () => void; alpha?: number; onAlphaChange?: (value: number) => void }) {
   const [h0, s0, v0] = hexToHsv(current);
   const [hsv, setHsv] = useState({ h: h0, s: s0 * 100, v: v0 * 100 }), [tab, setTab] = useState<"rgb" | "hsv">("rgb"), grab = useRef<null | "ring" | "sv">(null);
-  const [hexText, setHexText] = useState(hsvToHex(h0, s0, v0));
+  const [hexText, setHexText] = useState(hsvToHex(h0, s0, v0) + (onAlphaChange ? Math.round(Math.max(0, Math.min(1, alpha ?? 1)) * 255).toString(16).padStart(2, "0") : ""));
+  const [opacity, setOpacity] = useState(alpha ?? 1);
+  const withAlpha = (rgbHex: string, a: number) => rgbHex + (onAlphaChange ? Math.round(Math.max(0, Math.min(1, a)) * 255).toString(16).padStart(2, "0") : "");
+  useEffect(() => {
+    const [h, s, v] = hexToHsv(current);
+    setHsv(prev => ({ h: s > 0 && v > 0 ? h : prev.h, s: s * 100, v: v * 100 }));
+    setHexText(withAlpha(normHex(current), alpha ?? 1));
+  }, [current]);
+  useEffect(() => {
+    if (alpha === undefined) return;
+    setOpacity(alpha);
+    setHexText(prev => prev.slice(0, 7) + (onAlphaChange ? Math.round(Math.max(0, Math.min(1, alpha)) * 255).toString(16).padStart(2, "0") : ""));
+  }, [alpha]);
   const hex = hsvToHex(hsv.h, hsv.s / 100, hsv.v / 100), hueHex = hsvToHex(hsv.h, 1, 1);
   const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  const apply = (n: Partial<typeof hsv>) => { const m = { ...hsv, ...n }, hx = hsvToHex(m.h, m.s / 100, m.v / 100); setHsv(m); setHexText(hx); onChange(hx); };
+  const apply = (n: Partial<typeof hsv>) => { const m = { ...hsv, ...n }, hx = hsvToHex(m.h, m.s / 100, m.v / 100); setHsv(m); setHexText(withAlpha(hx, opacity)); onChange(hx); };
   const setRgb = (r: number, g: number, b: number) => { const [h, s, v] = hexToHsv("#" + [r, g, b].map((x) => Math.round(x).toString(16).padStart(2, "0")).join("")); apply({ h: s > 0 && v > 0 ? h : hsv.h, s: s * 100, v: v * 100 }); };
   const touch = (e: React.PointerEvent) => {
     const r = e.currentTarget.getBoundingClientRect(), dx = e.clientX - r.left - WHEEL / 2, dy = e.clientY - r.top - WHEEL / 2;
@@ -297,12 +300,26 @@ export function ColorPanel({ current, onChange, ok }: { current: string; onChang
             <GradientSlider label="V" max={100} value={hsv.v} colors={["#000000", "#ffffff"]} onChange={(v) => apply({ v })} />
           </>}
         </div>
+        {onAlphaChange && <GradientSlider label="A" max={100} value={(1 - opacity) * 100} colors={[hex, "transparent"]} checkerboard onChange={(value) => { const next = Math.max(0, Math.min(1, 1 - value / 100)); setOpacity(next); setHexText(withAlpha(hex, next)); onAlphaChange(next); }} />}
         <div className="flex w-full items-center justify-between">
           <Input value={hexText} className="h-9 w-[118px]" onChange={(e) => {
-            if (!/^#?[0-9a-fA-F]{0,6}$/.test(e.target.value)) return;
+            if (!/^#?[0-9a-fA-F]{0,8}$/.test(e.target.value)) return;
             setHexText(e.target.value);
-            const n = normHex(e.target.value, "");
-            if (n) { const [h, s, v] = hexToHsv(n); setHsv({ h: s > 0 && v > 0 ? h : hsv.h, s: s * 100, v: v * 100 }); onChange(n); }
+            const raw = e.target.value.replace(/^#/, "");
+            const shorthand = /^[0-9a-fA-F]{4}$/.test(raw);
+            const full = /^[0-9a-fA-F]{8}$/.test(raw);
+            const expanded = shorthand ? [...raw].map(c => c + c).join("") : raw;
+            const n = normHex("#" + (shorthand || full ? expanded.slice(0, 6) : raw), "");
+            if (n) {
+              const [h, s, v] = hexToHsv(n);
+              setHsv({ h: s > 0 && v > 0 ? h : hsv.h, s: s * 100, v: v * 100 });
+              onChange(n);
+              if ((shorthand || full) && onAlphaChange) {
+                const next = parseInt(expanded.slice(6, 8), 16) / 255;
+                setOpacity(next);
+                onAlphaChange(next);
+              }
+            }
           }} />
           {ok ? <PillButton label="OK" filled onClick={ok} /> : <div className="h-9 w-9 rounded-md border" style={{ background: hex, borderColor: SEP }} />}
         </div>

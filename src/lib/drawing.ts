@@ -1,4 +1,3 @@
-// Drawing2 helpers: layers, preview rendering (ports of CTA's layers.py / drawing.py).
 export const NEW = "new";
 export class OpError extends Error {}
 
@@ -27,7 +26,6 @@ export function rehash(d2: any) {
   d2.hash = String(Math.abs(h)) + s.length;
 }
 
-// ── PNG helpers ────────────────────────────────────────────────────────
 const IMGS = new Map<string, Promise<HTMLImageElement | null>>();
 export function loadPng(b64: string): Promise<HTMLImageElement | null> {
   let p = IMGS.get(b64);
@@ -60,7 +58,6 @@ export const makeCanvas = (w: number, h: number) => {
   return c;
 };
 
-// ── layer edits (pure, on the Drawing2 dict) ───────────────────────────
 function indexOfLayer(d2: any, id: string) {
   const i = layersOf(d2).findIndex((l) => l.id === id);
   if (i < 0) throw new OpError("That layer no longer exists.");
@@ -88,7 +85,7 @@ export function moveLayer(d2: any, from: number, to: number) {
 
 function unitBounds(f: any, ppu: number) {
   const xs: number[] = [], ys: number[] = [];
-  for (const s of f.pathDataList || []) {
+  for (const s of Array.isArray(f.pathDataList) ? f.pathDataList : []) {
     const p = s.p || [];
     if (p.length >= 4) { xs.push(p[0], p[2]); ys.push(p[1], p[3]); }
   }
@@ -116,7 +113,6 @@ async function rescaleFrames(frames: any[], f: number) {
   }
 }
 
-/** Put a freshly built drawing `nw` into `ex`: replace everything (target null), add a layer (NEW) or overwrite one. */
 export async function applyDrawing(ex: any, nw: any, target: string | null): Promise<any> {
   if (target == null || !layersOf(ex).length || !layersOf(nw).length) return structuredClone(nw);
   const exL = layersOf(ex);
@@ -139,7 +135,7 @@ export async function applyDrawing(ex: any, nw: any, target: string | null): Pro
     let n = (+dd.numTotalLayers || layers.length) + 1;
     const taken = new Set(layers.map((l: any) => l.id));
     while (taken.has("layer" + n)) n++;
-    const nums = layers.map((l: any) => +(/(\d+)\s*$/.exec(l.title || "")?.[1] || 0));   // same numbering as the art editor: largest number in use + 1
+    const nums = layers.map((l: any) => +(/(\d+)\s*$/.exec(l.title || "")?.[1] || 0));    
     layers.push({ title: "Paint " + (Math.max(0, ...nums) + 1), id: "layer" + n, isVisible: true, isBitmap: !!src.isBitmap, isAvatar: false, frames });
     dd.numTotalLayers = n;
     pos = layers.length - 1;
@@ -159,10 +155,7 @@ export async function applyDrawing(ex: any, nw: any, target: string | null): Pro
   return out;
 }
 
-// ── preview rendering ──────────────────────────────────────────────────
 const TAU = Math.PI * 2, mod = (a: number, b: number) => ((a % b) + b) % b;
-/** Castle's arc segment: a circular arc whose bulge (sagitta) is the bend point's perpendicular distance from the chord,
- *  capped at a semicircle. Straight line when there is no bulge. */
 function arcPts(p1: number[], bp: number[], p2: number[], n = 96): number[][] {
   const cx = p2[0] - p1[0], cy = p2[1] - p1[1], L = Math.hypot(cx, cy);
   if (L < 1e-9) return [p1, p2];
@@ -179,8 +172,6 @@ function arcPts(p1: number[], bp: number[], p2: number[], n = 96): number[][] {
   out[0] = p1; out[n] = p2;
   return out;
 }
-/** Segments of type 2 / 3 carry no bend point: quarter ellipses centred on a corner of the chord's bounding box
- *  (type 2 bulges toward smaller y, type 3 toward larger y). */
 function quarterPts(a: number[], b: number[], kind: number, n = 24): number[][] {
   const c1 = [a[0], b[1]], c2 = [b[0], a[1]];
   const cen = kind === 2 ? (c1[1] >= c2[1] ? c1 : c2) : (c1[1] <= c2[1] ? c1 : c2);
@@ -208,12 +199,11 @@ export function sceneBounds(d2: any, idxs: number[]): number[] | null {
   const ppu = +d2.drawData.fillPixelsPerUnit || 1, xs: number[] = [], ys: number[] = [];
   for (const i of idxs) for (const fr of frameItems(d2, i)) {
     if (fr.fillPng) { const b = fr.fillImageBounds || {}; xs.push((b.minX || 0) / ppu, (b.maxX || 0) / ppu); ys.push((b.minY || 0) / ppu, (b.maxY || 0) / ppu); }
-    for (const s of fr.pathDataList || []) for (const [a, b] of segPts(s)) { xs.push(a - 0.14, a + 0.14); ys.push(b - 0.14, b + 0.14); }
+    for (const s of Array.isArray(fr.pathDataList) ? fr.pathDataList : []) for (const [a, b] of segPts(s)) { xs.push(a - 0.14, a + 0.14); ys.push(b - 0.14, b + 0.14); }
   }
   return xs.length ? [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] : null;
 }
 
-/** Draw frame `i` of a Drawing2 onto a square canvas (transparent background). */
 export async function drawFrame(cv: HTMLCanvasElement, d2: any, i: number, bd: number[] | null) {
   const x = cv.getContext("2d")!, Z = cv.width;
   x.clearRect(0, 0, Z, Z);
@@ -230,7 +220,7 @@ export async function drawFrame(cv: HTMLCanvasElement, d2: any, i: number, bd: n
       }
     }
     x.lineCap = "round"; x.lineJoin = "round"; x.lineWidth = Math.max(1, 0.28 * k);
-    for (const s of fr.pathDataList || []) {
+    for (const s of Array.isArray(fr.pathDataList) ? fr.pathDataList : []) {
       const p = segPts(s);
       if (p.length < 2) continue;
       const c = s.c || [0, 0, 0, 1];
@@ -242,7 +232,6 @@ export async function drawFrame(cv: HTMLCanvasElement, d2: any, i: number, bd: n
   }
 }
 
-/** Small preview icon (first frame) as a data URL; cached by the drawing's hash. */
 const ICONS = new Map<string, string>();
 export async function iconUrl(d2: any, size = 128): Promise<string | null> {
   if (!d2 || !frameCount(d2)) return null;

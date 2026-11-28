@@ -1,4 +1,3 @@
-// SVG → Castle vector data / bitmap (port of CTA's svg_to_castle logic). Flattens every shape to straight segments.
 import { r5, makeCanvas, canvasPng } from "./drawing";
 
 export const SVG_PPU = 25.6;
@@ -105,7 +104,6 @@ export function pathToPolylines(d: string, steps = 16): Pt[][] {
   return polylines;
 }
 
-// ── colors / styles ────────────────────────────────────────────────────
 const NAMED: Record<string, number[] | null> = {
   black: [0, 0, 0], white: [1, 1, 1], red: [1, 0, 0], green: [0, 0.502, 0], blue: [0, 0, 1], yellow: [1, 1, 0],
   cyan: [0, 1, 1], magenta: [1, 0, 1], gray: [0.502, 0.502, 0.502], grey: [0.502, 0.502, 0.502], none: null,
@@ -211,7 +209,6 @@ function elementPolylines(el: Element, t: string, steps: number): Pt[][] {
   return [];
 }
 
-/** True when some shapes never say what color to use (so the user should pick one). */
 export function needsFallbackColor(root: Element, bitmap: boolean): boolean {
   for (const [, t, st] of walk(root, { _opacity: 1 }, bitmap)) {
     if (!SHAPES.has(t)) continue;
@@ -277,7 +274,6 @@ export function vectorDrawing(items: VectorOut[], fps = 4, playMode = "still", s
 
 const rgba = (c: number[]) => `rgba(${c.slice(0, 3).map((v) => Math.round(Math.max(0, Math.min(1, v)) * 255)).join(",")},${c[3] ?? 1})`;
 
-/** Rasterize with the browser's own renderer. `color` recolors every shape; `fallback` colors shapes that don't say. */
 export async function rasterizeSvg(root: Element, scale = 1, smooth = false, color: number[] | null = null, fallback: number[] | null = null) {
   const [vx, vy, vw, vh] = svgDims(root);
   const w = Math.max(1, Math.round(vw * scale)), h = Math.max(1, Math.round(vh * scale));
@@ -308,7 +304,7 @@ export async function rasterizeSvg(root: Element, scale = 1, smooth = false, col
     const img = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("That SVG can't be drawn.")); i.src = url; });
     const cv = makeCanvas(w, h), x = cv.getContext("2d", { willReadFrequently: true })!;
     x.drawImage(img, 0, 0, w, h);
-    if (!smooth) {                                  // hard pixels: no anti-aliased edges
+    if (!smooth) {                                   
       const id = x.getImageData(0, 0, w, h), d = id.data;
       for (let i = 3; i < d.length; i += 4) d[i] = d[i] >= 128 ? 255 : 0;
       x.putImageData(id, 0, 0);

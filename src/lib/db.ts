@@ -1,14 +1,13 @@
-// Decks live in this browser (IndexedDB), one record per deck. Same database as the prototype, so nothing is lost.
 export interface CardRec {
-  meta: any;                 // the card entry from Castle (cardId, title, backgroundColor, backgroundImage, ...)
-  scene: any;                // scene data: { snapshot: { library, actors, sceneProperties, ... } }
-  baseline?: string;         // snapshot of the last saved state; the card is unsaved when it differs
+  meta: any;                  
+  scene: any;                 
+  baseline?: string;          
   coverFileId?: string | null;
   dirty?: boolean;
 }
 export interface DeckRec {
   deckId: string;
-  deck: any;                 // deck.json equivalent
+  deck: any;                  
   cards: Record<string, CardRec>;
   opened?: number;
   cauldron?: boolean;

@@ -1,4 +1,3 @@
-/* Art editor styles: the prototype's CSS, scoped under .ae. Colours: #000 / #fff / #888 / #444 only, red for delete. */
 @font-face { font-family: EdMDI; src: url(/fonts/EditorMDI.ttf); }
 @font-face { font-family: EdFA; src: url(/fonts/EditorChain.ttf); }
 @font-face { font-family: EdMDX; src: url(/fonts/EditorMDIExtra.ttf); }
@@ -86,7 +85,6 @@
 .ae .sl .h.pl::after{content:"+";color:#000;font:600 26px/1 DMSans,system-ui,sans-serif}
 .ae .ai .a2:only-child{margin-left:0}
 
-/* text / image layers: properties panel, canvas menu, dialogs */
 .ae .nf{display:flex;flex-direction:column;gap:3px;min-width:0}
 .ae .nf>span{font-size:11px;color:var(--mn)}
 .ae .nf input,.ae .nf select,.ae .box textarea{background:var(--bg);color:var(--fg);border:1px solid var(--sp);border-radius:10px;padding:7px 8px;width:100%;min-width:0;font:inherit}
@@ -103,3 +101,9 @@
 .ae .pop .ir input{width:96px}
 .ae .pop .fl{display:flex;flex-direction:column;gap:4px;max-height:min(50vh,320px);overflow-y:auto;touch-action:pan-y}
 .ae .pop .fl .tb{text-align:left}
+
+.ae #mod:not([hidden]) .md{animation:ctw-editor-backdrop-in 200ms ease-out both}
+.ae #mod:not([hidden]) .box{animation:ctw-editor-modal-in 310ms cubic-bezier(.17,.82,.18,1) both;transform-origin:50% 55%}
+@keyframes ctw-editor-backdrop-in{from{background:rgba(0,0,0,0)}to{background:rgba(0,0,0,.7)}}
+@keyframes ctw-editor-modal-in{from{opacity:0;transform:translateY(18px) scale(.95)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(prefers-reduced-motion:reduce){.ae #mod:not([hidden]) .md,.ae #mod:not([hidden]) .box{animation:none!important}}

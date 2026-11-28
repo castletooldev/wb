@@ -3,7 +3,6 @@ import { CI, IconButton } from "./widgets";
 import { SEP, MINOR1 } from "@/lib/theme";
 import { useApp, visibleLogs, toast } from "@/lib/store";
 
-/** Scrolling log text box with a copy button at its top right. Hidden unless Developer mode is on. */
 export function LogView({ height = 140 }: { height?: number }) {
   const app = useApp(), ref = useRef<HTMLDivElement>(null);
   const lines = app.devMode ? visibleLogs(300) : [];

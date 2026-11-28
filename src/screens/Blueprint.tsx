@@ -28,7 +28,7 @@ export function BlueprintView({ deckId, cardId, entryId }: P) {
   useApp();
   const rc = cardOf(deckId, cardId), bp = rc ? ops.libraryOf(rc)[entryId] : undefined;
   const [tab, setTab] = useState<Tab>("media");
-  useEffect(() => { if (rc && !bp) back(); }, [rc, bp]);      // e.g. undo removed this blueprint
+  useEffect(() => { if (rc && !bp) back(); }, [rc, bp]);       
   if (!rc || !bp) return <div />;
   const isText = !!ops.textComponent(bp), name = ops.blueprintTitle(bp, entryId);
   const tabBtn = (key: Tab, label: string, icon: string) => {
@@ -57,8 +57,6 @@ export function BlueprintView({ deckId, cardId, entryId }: P) {
 
 const LogBox = () => { const { devMode } = useApp(); return devMode ? <div className="mt-3.5 flex flex-col gap-1"><Minor size={11}>Activity</Minor><LogView height={110} /></div> : null; };
 
-/** Pick media, inspect it, open the import dialog. `before` runs once a usable file is chosen (the art editor saves its edits there),
- *  `done` after the import went through. */
 export async function startMediaImport(deckId: string, cardId: string, entryId: string, target: string, hooks: { before?: () => Promise<boolean>; done?: () => void } = {}) {
   const picked = await pickFiles(MEDIA_EXTS);
   if (!picked.length) return;
@@ -72,7 +70,6 @@ export async function startMediaImport(deckId: string, cardId: string, entryId: 
   openImportDialog({ deckId, cardId, entryId, file: f, info, layer: target, onImported: hooks.done });
 }
 
-// ── MEDIA ──────────────────────────────────────────────────────────────
 function MediaPanel({ deckId, cardId, entryId }: P) {
   const rc = cardOf(deckId, cardId)!, bp = ops.libraryOf(rc)[entryId], d2 = d2Of(bp), has = !!d2 && frameCount(d2) > 0;
   return (
@@ -109,7 +106,6 @@ function PreviewBlock({ d2 }: { d2: any }) {
   );
 }
 
-// ── TEXT ACTOR ─────────────────────────────────────────────────────────
 function useWidth() {
   const ref = useRef<HTMLDivElement>(null), [w, setW] = useState(360);
   useEffect(() => { const el = ref.current; if (!el) return; const o = new ResizeObserver(() => setW(el.clientWidth)); o.observe(el); setW(el.clientWidth); return () => o.disconnect(); }, []);
@@ -117,7 +113,7 @@ function useWidth() {
 }
 const ALIGN_ICON: Record<string, string> = { "top,left": "arrow_insert", "top,center": "arrow_upward", "top,right": "arrow_outward", "middle,left": "arrow_back", "middle,center": "center_focus_weak", "middle,right": "arrow_forward", "bottom,left": "arrow_insert", "bottom,center": "arrow_downward", "bottom,right": "arrow_outward" };
 function AlignIcon({ v, h, color }: { v: string; h: string; color: string }) {
-  const flip = v === "bottom" && (h === "left" || h === "right");     // mirrored upside down
+  const flip = v === "bottom" && (h === "left" || h === "right");      
   return <span style={{ display: "inline-block", transform: flip ? "scaleY(-1)" : undefined }}><MI name={ALIGN_ICON[`${v},${h}`]} size={26} color={color} /></span>;
 }
 const title1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -160,8 +156,6 @@ function TextPanel({ deckId, cardId, entryId }: P) {
   );
 }
 
-// ── MUSIC ──────────────────────────────────────────────────────────────
-/** Volume offset slider of the MIDI import dialog: -127..127, 0 = the file's own velocities. */
 function MidiVolume({ onChange }: { onChange: (v: number) => void }) {
   const [v, setV] = useState(0);
   return (
@@ -213,7 +207,7 @@ function MusicPanel({ deckId, cardId, entryId }: P) {
       {music && st ? <>
         <Minor size={12}>{`${st.tracks} track${st.tracks !== 1 ? "s" : ""} · ${st.notes.toLocaleString("en-US")} notes · ${+bpm.toPrecision(12)} BPM`}</Minor>
         <PianoRoller music={music} bpm={bpm} />
-        <InfoNote>Non-tonal samples aren't implemented</InfoNote>
+        <Minor size={12} className="block leading-relaxed">This music preview isn't fully accurate to the Castle app. Instruments, claps, other drums and mixing may sound different.</Minor>
       </> : <div className="flex h-[120px] items-center justify-center"><CI name="music" size={30} color={MINOR1} /></div>}
       <div className="mt-3.5 flex"><PillButton label="Upload" filled icon={<CI name="upload" size={18} color={BG} />} onClick={() => void upload()} /></div>
       {music && ops.hasMusic(bp) && (
@@ -227,7 +221,6 @@ function MusicPanel({ deckId, cardId, entryId }: P) {
   );
 }
 
-// ── AUDIO ──────────────────────────────────────────────────────────────
 function AudioPanel({ deckId, cardId, entryId }: P) {
   const rc = cardOf(deckId, cardId)!, urls = audioUrls(ops.libraryOf(rc)[entryId]), [speed, setSpeed] = useState(0);
   const upload = async () => {

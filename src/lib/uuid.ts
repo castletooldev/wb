@@ -1,4 +1,3 @@
-// crypto.randomUUID only exists in secure contexts (https / localhost) and newer WebViews; this works everywhere.
 export function uuid(): string {
   const c: Crypto | undefined = (globalThis as any).crypto;
   if (c && typeof c.randomUUID === "function") return c.randomUUID();

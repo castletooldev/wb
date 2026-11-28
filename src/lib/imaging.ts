@@ -1,4 +1,3 @@
-// Images, animations, video frames, color quantizing (the Pillow/ffmpeg half of CTA, done with browser APIs).
 import { canvasPng, makeCanvas } from "./drawing";
 import { Prog, NOOP, tick } from "./tasks";
 import { OpError } from "./drawing";
@@ -28,13 +27,12 @@ export async function classifyFile(f: File): Promise<Cat | null> {
   if (AUDIO_EXTS.has(e)) return "audio";
   if (FONT_EXTS.has(e)) return "font";
   if (IMAGE_EXTS.has(e)) {
-    if ([".png", ".apng", ".gif", ".webp"].includes(e)) { try { if ((await animatedCount(f)) > 1) return "animation"; } catch { /* still image */ } }
+    if ([".png", ".apng", ".gif", ".webp"].includes(e)) { try { if ((await animatedCount(f)) > 1) return "animation"; } catch {   } }
     return "image";
   }
   return null;
 }
 
-// ── decoding ───────────────────────────────────────────────────────────
 declare const ImageDecoder: any;
 const hasImageDecoder = typeof (globalThis as any).ImageDecoder !== "undefined";
 
@@ -47,7 +45,7 @@ async function animatedCount(f: File): Promise<number> {
       const n = dec.tracks.selectedTrack?.frameCount || 1;
       dec.close?.();
       return n;
-    } catch { /* fall through */ }
+    } catch {   }
   }
   if (e === ".gif") return new GifReader(new Uint8Array(await f.arrayBuffer())).frameCount();
   return 1;
@@ -110,7 +108,6 @@ function resizeTo(src: CanvasImageSource, w: number, h: number, smooth: boolean)
   return cv;
 }
 
-/** Every `every`-th frame of an image/animation as base64 PNG, resized to w×h (skipped frames are never resized or encoded; the fps is already divided by `every`). `smooth` = bilinear; off = crisp nearest-neighbour. */
 export async function loadImageFrames(f: File, w: number, h: number, ico?: IcoSize, smooth = false, prog: Prog = NOOP, every = 1): Promise<{ frames: string[]; fps: number }> {
   const e = extOf(f.name);
   if (!ico && [".png", ".apng", ".gif", ".webp"].includes(e)) {
@@ -130,7 +127,7 @@ async function animatedFrames(f: File, w: number, h: number, smooth: boolean, pr
       const n = dec.tracks.selectedTrack?.frameCount || 1;
       if (n <= 1) { dec.close?.(); return null; }
       const keep = Math.ceil(n / every);
-      for (let i = 0; i < n; i += every) {            // frames in between are never decoded
+      for (let i = 0; i < n; i += every) {             
         prog.step(frames.length, keep, `Processing frame ${frames.length + 1}/${keep}`);
         const { image } = await dec.decode({ frameIndex: i });
         durs.push(Math.max((image.duration || 100000) / 1000, 1));
@@ -147,7 +144,7 @@ async function animatedFrames(f: File, w: number, h: number, smooth: boolean, pr
     if (g.frameCount() <= 1) return null;
     const keep = Math.ceil(g.frameCount() / every);
     let i = 0;
-    for await (const fr of g.compose()) {            // every frame is composed (later ones build on earlier ones), only kept ones are resized and encoded
+    for await (const fr of g.compose()) {             
       durs.push(Math.max(fr.delay, 1));
       if (i % every === 0) {
         prog.step(frames.length, keep, `Processing frame ${frames.length + 1}/${keep}`);
@@ -161,9 +158,6 @@ async function animatedFrames(f: File, w: number, h: number, smooth: boolean, pr
   return null;
 }
 
-// ── video ──────────────────────────────────────────────────────────────
-// The <video> sits in the page (1 px, invisible): browsers don't always decode and paint frames of a detached video,
-// and then drawImage() returns an empty picture.
 export async function openVideo(f: Blob): Promise<HTMLVideoElement> {
   const v = document.createElement("video");
   v.muted = true; v.preload = "auto"; v.playsInline = true;
@@ -178,25 +172,23 @@ export async function openVideo(f: Blob): Promise<HTMLVideoElement> {
   } catch (e) { releaseVideo(v); throw e; }
   return v;
 }
-export const releaseVideo = (v: HTMLVideoElement) => { try { URL.revokeObjectURL((v as any)._url); } catch { /* ignore */ } v.removeAttribute("src"); v.load(); v.remove(); };
+export const releaseVideo = (v: HTMLVideoElement) => { try { URL.revokeObjectURL((v as any)._url); } catch {   } v.removeAttribute("src"); v.load(); v.remove(); };
 
-/** Seek to `t` seconds and resolve once that frame is actually ready to draw (`seeked` alone can fire a moment too early). */
 async function seekTo(v: HTMLVideoElement, t: number): Promise<void> {
   t = Math.max(0, t);
   const rvfc = (v as any).requestVideoFrameCallback?.bind(v);
   await new Promise<void>((res) => {
     let done = false;
     const finish = () => { if (done) return; done = true; clearTimeout(timer); v.removeEventListener("seeked", onSeeked); res(); };
-    const onSeeked = () => { if (rvfc) { rvfc(finish); setTimeout(finish, 250); } else finish(); };   // the timeout covers browsers that never call back
-    const timer = window.setTimeout(finish, 4000);                                                   // a seek that never reports back
-    if (Math.abs(v.currentTime - t) < 1e-4 && v.readyState >= 2) { finish(); return; }              // already there: no `seeked` will come
+    const onSeeked = () => { if (rvfc) { rvfc(finish); setTimeout(finish, 250); } else finish(); };    
+    const timer = window.setTimeout(finish, 4000);                                                    
+    if (Math.abs(v.currentTime - t) < 1e-4 && v.readyState >= 2) { finish(); return; }               
     v.addEventListener("seeked", onSeeked);
     v.currentTime = t;
   });
 }
 
 const probe = (() => { let c: HTMLCanvasElement | null = null; return () => (c ||= makeCanvas(8, 8)); })();
-/** True when the video element has no picture to give: drawing it leaves a fully transparent 8x8 sample. */
 function videoIsBlank(v: HTMLVideoElement): boolean {
   const c = probe(), x = c.getContext("2d", { willReadFrequently: true })!;
   x.clearRect(0, 0, 8, 8);
@@ -205,11 +197,10 @@ function videoIsBlank(v: HTMLVideoElement): boolean {
   for (let i = 3; i < d.length; i += 4) if (d[i] > 0) return false;
   return true;
 }
-/** Seek to `t` and wait until the frame can be drawn; retries (a little longer each time) while the browser hands back an empty picture. */
 async function settleFrame(v: HTMLVideoElement, t: number): Promise<boolean> {
   for (let attempt = 0; attempt < 5; attempt++) {
     if (attempt) await new Promise((r) => setTimeout(r, 40 * attempt));
-    await seekTo(v, attempt >= 3 ? t + 0.0005 * attempt : t);          // a nudge when the same seek keeps failing
+    await seekTo(v, attempt >= 3 ? t + 0.0005 * attempt : t);           
     if (v.readyState >= 2 && !videoIsBlank(v)) return true;
   }
   return false;
@@ -251,7 +242,7 @@ export async function extractVideoFrames(f: File, w: number, h: number, every = 
     const fps = await detectFps(v), dur = v.duration, total = Math.max(1, Math.floor(dur * fps)), picks: number[] = [];
     for (let i = 0; i < total; i += every) picks.push(i);
     const frames: string[] = [];
-    let repeated = 0, lead = 0;                                       // lead: frames at the very start that couldn't be read yet
+    let repeated = 0, lead = 0;                                        
     const cv = makeCanvas(w, h), x = cv.getContext("2d")!;
     x.imageSmoothingEnabled = smooth;
     for (let k = 0; k < picks.length; k++) {
@@ -259,10 +250,10 @@ export async function extractVideoFrames(f: File, w: number, h: number, every = 
       const t = Math.min(dur - 0.001, (picks[k] + 0.5) / fps);
       if (await grabFrame(v, t, x, w, h)) {
         const png = await canvasPng(cv);
-        for (; lead > 0; lead--) frames.push(png);                    // leading gaps take the first picture that did come out
+        for (; lead > 0; lead--) frames.push(png);                     
         frames.push(png);
       } else {
-        repeated++;                                                   // never leave an empty frame inside a clip: repeat the last good one
+        repeated++;                                                    
         if (frames.length) frames.push(frames[frames.length - 1]); else lead++;
       }
     }
@@ -271,9 +262,6 @@ export async function extractVideoFrames(f: File, w: number, h: number, every = 
   } finally { releaseVideo(v); }
 }
 
-// ── quantize (median cut, like PIL's default) ──────────────────────────
-/** Median-cut colour reduction, in place on RGBA bytes (alpha is left alone). Returns false when there were already few enough colours.
- *  `opaqueOnly` ignores (and never touches) pixels with alpha < 128, so a transparent background doesn't take a palette slot. */
 export function quantizeData(d: Uint8ClampedArray, colors: number, opaqueOnly = false): boolean {
   const counts = new Map<number, number>();
   let total = 0;
@@ -323,7 +311,6 @@ export async function quantizeFrames(frames: string[], colors: number, prog: Pro
   return out;
 }
 
-/** build_drawing2: bitmap frames → Drawing2 component */
 export function buildDrawing2(frames: string[], fps: number, width: number, height: number, playMode = "loop", sizes?: [number, number][] | null, scale?: number | null) {
   const sc = scale ?? Math.max(1, Math.round(Math.max(width, height) / 20));
   const bnd = (w: number, h: number) => ({ minX: -w / 2, maxX: w / 2, minY: -h / 2, maxY: h / 2 });
@@ -347,16 +334,14 @@ export function buildDrawing2(frames: string[], fps: number, width: number, heig
   };
 }
 
-// ── single-frame access (import preview) ───────────────────────────────
 export { detectFps };
 export async function framesIn(f: File, cat: Cat): Promise<number> {
   try {
     if (cat === "video") { const v = await openVideo(f); try { const fps = await detectFps(v); return Math.max(1, Math.floor(v.duration * fps)); } finally { releaseVideo(v); } }
     if (cat === "animation") return Math.max(1, await animatedCount(f));
-  } catch { /* unreadable: treat as one */ }
+  } catch {   }
   return 1;
 }
-/** Decode ONLY frame `index` (after keeping every Nth), scaled to w×h. */
 export async function oneFramePng(f: File, cat: Cat, w: number, h: number, index: number, every: number, smooth: boolean, ico?: IcoSize): Promise<string> {
   if (cat === "video") {
     const v = await openVideo(f);

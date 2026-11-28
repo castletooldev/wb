@@ -10,6 +10,10 @@ import { CardBody } from "@/screens/Card";
 import { BlueprintView } from "@/screens/Blueprint";
 import { EditorScreen } from "@/screens/Editor";
 import { ProfileScreen } from "@/screens/Profile";
+import { SizeOptimizerPage } from "@/components/SizeOptimizer";
+import { FaqPage } from "@/screens/Faq";
+import { UpdatesPage, UpdatesPostPage } from "@/screens/Updates";
+import { back } from "@/lib/store";
 import { SignInScreen } from "@/screens/SignIn";
 import { useApp, loadLocal, initNavigation, refreshProfile, getSetting, nav, requestNav, signedIn } from "@/lib/store";
 import { SEP } from "@/lib/theme";
@@ -21,25 +25,27 @@ function useIsDesktop() {
   return useSyncExternalStore((cb) => { mq?.addEventListener("change", cb); return () => mq?.removeEventListener("change", cb); }, () => !!mq?.matches);
 }
 
-// ── mobile: the same screens, in the same order, as CTA ────────────────
 function Mobile() {
   const { nav: n } = useApp();
   useLeaveGuard(n.deckId, n.cardId);
   let bar: React.ReactNode, body: React.ReactNode;
-  if (n.profile) { bar = <TopBar title="Profile" left={<BackButton />} />; body = <ProfileScreen />; }
+  if (n.optimizer && n.deckId && n.cardId) { bar = null; body = <SizeOptimizerPage deckId={n.deckId} cardId={n.cardId} />; }
+  else if (n.faq) { bar = null; body = <FaqPage onBack={back} />; }
+  else if (n.updates && n.updatePost) { bar = <TopBar title="Updates" left={<BackButton />} />; body = <UpdatesPostPage slug={n.updatePost} />; }
+  else if (n.updates) { bar = <TopBar title="Updates" left={<BackButton />} />; body = <UpdatesPage />; }
+  else if (n.profile) { bar = <TopBar title="Profile" left={<BackButton />} />; body = <ProfileScreen />; }
   else if (n.deckId && n.cardId && n.bpId) { bar = <CardBar deckId={n.deckId} cardId={n.cardId} mode="blueprint" />; body = <BlueprintView deckId={n.deckId} cardId={n.cardId} entryId={n.bpId} />; }
   else if (n.deckId && n.cardId) { bar = <CardBar deckId={n.deckId} cardId={n.cardId} mode="card" />; body = <CardBody deckId={n.deckId} cardId={n.cardId} />; }
   else if (n.deckId) { bar = <TopBar title="Deck" left={<BackButton />} />; body = <DeckBody deckId={n.deckId} />; }
   else { bar = <TopBar title="Decks" left={<CloneButton />} right={<ProfileButton />} />; body = <HomeBody />; }
   return (
-    <div className="flex h-full flex-col" style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
+    <div className="ctw-mobile-page flex h-full flex-col" style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
       {bar}
       <div className="min-h-0 flex-1">{body}</div>
     </div>
   );
 }
 
-// ── desktop: decks | cards | blueprints + editor ───────────────────────
 function PaneHeader({ title, left, right }: { title?: string; left?: React.ReactNode; right?: React.ReactNode }) {
   return (
     <div className="flex h-12 shrink-0 items-center px-1.5">
@@ -100,7 +106,7 @@ export function App() {
   return (
     <div className="h-full w-full bg-black">
       {!app.loaded ? null : needSignIn ? <SignInScreen /> : desktop ? <Desktop /> : <Mobile />}
-      {/* the art editor covers the whole window; the screens under it stay as they were */}
+      { }
       {app.loaded && !needSignIn && app.nav.editor && app.nav.deckId && app.nav.cardId && app.nav.bpId && <EditorScreen key={app.nav.bpId} deckId={app.nav.deckId} cardId={app.nav.cardId} entryId={app.nav.bpId} />}
       <DialogHost />
       <ProgressOverlay />

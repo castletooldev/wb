@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { CI, MI, Minor, PillButton, Spinner, Swatch, confirmDialog, showDialog } from "@/components/widgets";
+import { FitSwatch, Minor, PillButton, Spinner, confirmDialog, showDialog } from "@/components/widgets";
 import { Input } from "@/components/ui/input";
-import { MAJOR, MINOR1, SEP, fmtDate, timestamp, validHex } from "@/lib/theme";
+import { MAJOR, MINOR1, SEP, timestamp, validHex } from "@/lib/theme";
 import { TABS, useApp, setSetting, refreshProfile, refreshGlobal, loadMoreGlobal, openDeck, deleteDeck, deckHasUnsaved, cloneRef, toast, cancelAllTasks, get, signedIn } from "@/lib/store";
 
 interface DeckItem { deckId: string; title: string; caption: string; visibility: string; lastModified: any; playCount: number; bg: string; cover: string; local: boolean }
@@ -46,28 +46,32 @@ export function cloneDialog() {
   showDialog("Clone a deck", (close) => <Body close={close} />, { onClose: cancelAllTasks });
 }
 
-function DeckRow({ d, selected, onOpen }: { d: DeckItem; selected?: boolean; onOpen: () => void }) {
-  const label = d.title || d.caption || d.deckId, timer = useRef<number | null>(null), fired = useRef(false);
-  const startPress = () => { if (!d.local) return; fired.current = false; timer.current = window.setTimeout(() => { fired.current = true; askDeleteDeck(d.deckId, label); }, 550); };
-  const endPress = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; };
+function DeckTile({ d, selected, onOpen }: { d: DeckItem; selected?: boolean; onOpen: () => void }) {
+  const title = d.title || "Untitled";
+  const timer = useRef<number | null>(null), fired = useRef(false);
+  const startPress = () => {
+    fired.current = false;
+    if (!d.local) return;
+    timer.current = window.setTimeout(() => { fired.current = true; askDeleteDeck(d.deckId, title); }, 550);
+  };
+  const endPress = () => { if (timer.current !== null) window.clearTimeout(timer.current); timer.current = null; };
+  useEffect(() => endPress, []);
   return (
-    <div role="button" tabIndex={0} onClick={() => { if (!fired.current) onOpen(); }} onPointerDown={startPress} onPointerUp={endPress} onPointerLeave={endPress} onPointerCancel={endPress}
-      onContextMenu={(e) => { e.preventDefault(); if (d.local) askDeleteDeck(d.deckId, label); }}
-      className="flex cursor-pointer select-none items-center gap-2.5 border-b px-3.5 py-2.5 hover:bg-accent active:bg-accent" style={{ borderColor: SEP, background: selected ? "#1a1a1a" : undefined, WebkitTouchCallout: "none" }}>
-      <Swatch bg={d.bg} width={36} cover={d.cover} />
-      <div className="line-clamp-2 min-w-0 flex-1 text-[15px] font-medium">{label}</div>
-      <div className="flex shrink-0 items-center gap-1" style={{ width: 82 }}><MI name="calendar_today" size={14} color={MINOR1} /><Minor>{fmtDate(d.lastModified)}</Minor></div>
-      <div className="flex shrink-0 items-center justify-end gap-1" style={{ width: 52 }}><CI name="play" size={14} color={MINOR1} /><Minor>{d.playCount.toLocaleString("en-US")}</Minor></div>
-    </div>
+    <button type="button" aria-label={`Open ${title}`} onClick={() => { if (!fired.current) onOpen(); }}
+      onPointerDown={startPress} onPointerUp={endPress} onPointerLeave={endPress} onPointerCancel={endPress}
+      onContextMenu={(e) => { if (d.local) { e.preventDefault(); askDeleteDeck(d.deckId, title); } }}
+      className="flex min-w-0 select-none flex-col gap-1.5 rounded-xl p-1 text-center outline-none hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-white active:bg-accent/50"
+      style={{ background: selected ? "#1a1a1a" : undefined, WebkitTouchCallout: "none" }}>
+      <FitSwatch bg={d.bg} cover={d.cover} />
+      <span className="line-clamp-2 w-full break-words text-[13px] font-medium leading-[18px]">{title}</span>
+    </button>
   );
 }
 
-/** The six tabs and the deck list under them. */
 export function HomeBody({ selectedDeckId }: { selectedDeckId?: string | null }) {
   const app = useApp(), [busy, setBusy] = useState(false), scroller = useRef<HTMLDivElement>(null), pull = useRef<{ y: number; dist: number } | null>(null);
   useEffect(() => { void refreshGlobal(); }, []);
   const items = tabDecks(app.tab), signed = signedIn();
-  // Pages of Castle decks load as the list nears its end (also when a tab's few decks don't fill the screen).
   const canLoadMore = signed && app.tab !== "LOCAL" && app.globalMore && !app.globalLoading;
   const maybeMore = () => {
     const el = scroller.current;
@@ -94,8 +98,12 @@ export function HomeBody({ selectedDeckId }: { selectedDeckId?: string | null })
         onTouchStart={(e) => { if ((scroller.current?.scrollTop || 0) <= 0) pull.current = { y: e.touches[0].clientY, dist: 0 }; }}
         onTouchMove={(e) => { const p = pull.current; if (!p) return; p.dist = e.touches[0].clientY - p.y; if (p.dist >= 80) { pull.current = null; void refresh(); } }}
         onTouchEnd={() => { pull.current = null; }}>
-        {items.length ? <>{items.map((d) => <DeckRow key={d.deckId} d={d} selected={selectedDeckId === d.deckId} onOpen={() => void openDeck(d.deckId)} />)}
-          {app.globalLoading && app.tab !== "LOCAL" && <div className="flex h-9 items-center justify-center"><Spinner size={20} /></div>}<div style={{ height: 2 }} /></>
+        {items.length ? <>
+          <div className="grid grid-cols-3 gap-x-2 gap-y-4 p-2.5 sm:grid-cols-4 lg:grid-cols-3">
+            {items.map((d) => <DeckTile key={d.deckId} d={d} selected={selectedDeckId === d.deckId} onOpen={() => void openDeck(d.deckId)} />)}
+          </div>
+          {app.globalLoading && app.tab !== "LOCAL" && <div className="flex h-9 items-center justify-center"><Spinner size={20} /></div>}
+        </>
           : <div className="flex h-[200px] items-center justify-center"><Minor size={13}>{signed ? "No decks" : "You are not signed in"}</Minor></div>}
       </div>
     </div>

@@ -2,7 +2,6 @@ import { CI, IconButton, Title, Avatar } from "./widgets";
 import { cloneDialog } from "@/screens/Home";
 import { nav, requestBack } from "@/lib/store";
 
-/** Mobile top bar: 56px slots either side of a centred title. */
 export function TopBar({ title, left, right }: { title: string; left?: React.ReactNode; right?: React.ReactNode }) {
   return (
     <div className="flex shrink-0 items-center px-1.5 py-1">

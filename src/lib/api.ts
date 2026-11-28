@@ -1,14 +1,10 @@
-// Castle GraphQL API: same calls castle-cli / CTA make, straight from the browser.
 export class CastleAPIError extends Error { code?: string; }
 export class OfflineError extends CastleAPIError {}
 export class DeckDeleted extends CastleAPIError {}
 export class UploadTooLarge extends CastleAPIError {}
-/** Castle's storage refused to hand out a card's scene data (HTTP 403). */
 export class SceneDataForbidden extends CastleAPIError {}
 
 const API = "https://api.castle.xyz/graphql";
-// Scene data goes straight to S3 through a presigned POST (its policy says content-length-range 0-52428800), so it
-// never meets the API gateway's 10 MB cap. Images and audio still go through the gateway as GraphQL multipart.
 export const SCENE_UPLOAD_LIMIT = 50 * 1048576;
 export const GATEWAY_UPLOAD_LIMIT = 10 * 1048576;
 export const TOO_LARGE = "This card is over Castle's 50 MB upload limit. Remove some media and try again.";
@@ -35,7 +31,7 @@ let token: string | null = (() => { try { return localStorage.getItem("ctw.token
 export const getToken = () => token;
 export function setToken(t: string | null) {
   token = t;
-  try { t ? localStorage.setItem("ctw.token", t) : localStorage.removeItem("ctw.token"); } catch { /* private mode */ }
+  try { t ? localStorage.setItem("ctw.token", t) : localStorage.removeItem("ctw.token"); } catch {   }
 }
 
 function httpMessage(status: number, body = "") {
@@ -88,7 +84,6 @@ export async function loginPassword(usernameOrEmail: string, password: string) {
   return user;
 }
 
-/** Current user; null when not signed in or the token is rejected. Throws OfflineError when Castle can't be reached. */
 export async function me() {
   if (!token) return null;
   try {
@@ -123,7 +118,6 @@ export async function getDeck(deckId: string) {
   }
 }
 
-/** The signed-in user's most recently edited decks (`limit` newest first; Castle has no offset, so more decks = a bigger limit). */
 export async function decksForUser(userId: string, limit = 30) {
   const d = await gql(`query($userId: ID!, $limit: Int) { decksForUser(userId: $userId, limit: $limit, filter: recent_edited) {
     deckId title visibility caption lastModified playCount playTime
@@ -137,7 +131,6 @@ export async function cardInfo(cardId: string) {
   return d.card && d.card.cardId === cardId ? d.card : null;
 }
 
-/** Presigned S3 POST. Returns the uploadId for updateCardAndDeckV2. */
 export async function uploadSceneData(cardId: string, scene: any, onStage?: (s: string) => void): Promise<string> {
   const payload = JSON.stringify(scene);
   if (new TextEncoder().encode(payload).length > SCENE_UPLOAD_LIMIT) throw new UploadTooLarge(TOO_LARGE);
@@ -149,7 +142,7 @@ export async function uploadSceneData(cardId: string, scene: any, onStage?: (s: 
   f.append("Content-Type", "application/json");
   for (const [k, v] of Object.entries(cfg.postFields || {})) f.append(k, String(v));
   f.append("file", new Blob([payload], { type: "application/json" }), "blob");
-  try { await fetch(cfg.postUrl, { method: "POST", mode: "no-cors", body: f }); }   // reply is opaque: Castle checks it in the next call
+  try { await fetch(cfg.postUrl, { method: "POST", mode: "no-cors", body: f }); }    
   catch { throw new OfflineError("Can't reach Castle's upload server."); }
   return cfg.uploadId;
 }
@@ -160,7 +153,7 @@ export async function updateCardAndDeckV2(deck: any, card: any) {
   try { return (await run()).updateCardAndDeckV2; }
   catch (e: any) {
     if (e.code !== "NO_UPLOAD_FOUND") throw e;
-    await new Promise((r) => setTimeout(r, 1500));          // S3 can lag behind the reply
+    await new Promise((r) => setTimeout(r, 1500));           
     try { return (await run()).updateCardAndDeckV2; }
     catch (e2: any) {
       throw e2.code === "NO_UPLOAD_FOUND" ? new CastleAPIError("The upload did not reach Castle. Nothing was saved. Try again.") : e2;
@@ -181,24 +174,37 @@ export async function uploadAudio(file: Blob, name: string): Promise<{ fileId: s
   return r;
 }
 
-// ── deck references ────────────────────────────────────────────────────
-const DECK_ID = /^[A-Za-z0-9_-]{10,14}$/;
+const DECK_ID = /^[A-Za-z0-9_-]{8,40}$/;
+const SHARE_LINK = /^(?:https?:\/\/)?s\.castle\.xyz\/([A-Za-z0-9_-]{8,40})(?:[?#/]|$)/i;
 export function deckIdFromText(text: string): string | null {
   const t = text.trim();
-  if (DECK_ID.test(t)) return t;
-  const m = t.match(/castle\.xyz\/(?:d|deck|play)\/([A-Za-z0-9_-]{8,20})/i);
-  return m ? m[1] : null;
+  const link = t.match(/^(?:https?:\/\/)?(?:www\.)?castle\.xyz\/(?:d|deck|play)\/([A-Za-z0-9_-]{8,40})(?:[?#/]|$)/i);
+  if (link) return link[1];
+  return DECK_ID.test(t) ? t : null;
 }
-/** Any deck reference → deckId. Follows s.castle.xyz share-link redirects when the browser allows it. */
 export async function resolveDeckRef(text: string): Promise<string | null> {
   const direct = deckIdFromText(text);
   if (direct) return direct;
-  const m = text.trim().match(/^(?:https?:\/\/)?s\.castle\.xyz\/([A-Za-z0-9_-]+)/i);
+  const m = text.trim().match(SHARE_LINK);
   if (!m) return null;
+  const code = m[1];
   try {
-    const r = await fetch(`https://s.castle.xyz/${m[1]}`, { redirect: "follow" });
-    return deckIdFromText(r.url) || deckIdFromText(await r.text());
-  } catch { return null; }
+    const r = await fetch(`/__castle/resolve-share/${encodeURIComponent(code)}`);
+    if (r.ok) {
+      const data: { deckId?: string } = await r.json();
+      if (data.deckId && DECK_ID.test(data.deckId)) return data.deckId;
+    }
+  } catch {   }
+  try {
+    const r = await fetch(`https://s.castle.xyz/${code}`, { redirect: "follow" });
+    const redirected = deckIdFromText(r.url);
+    if (redirected) return redirected;
+    const html = await r.text();
+    const found = html.match(/castle\.xyz\/(?:d|deck|play)\/([A-Za-z0-9_-]{8,40})/i)
+      || html.match(/["']deckId["']\s*:\s*["']([A-Za-z0-9_-]{8,40})["']/);
+    if (found) return found[1];
+  } catch {   }
+  throw new CastleAPIError("Couldn't resolve the Castle share link. Use the Termux local server (npm run dev), not a static HTML file.");
 }
 
 export function sceneUsesCauldron(data: any): boolean {

@@ -1,4 +1,3 @@
-// Minimal animated-GIF reader for browsers without ImageDecoder (Firefox).
 // @ts-ignore
 import { parseGIF, decompressFrames } from "gifuct-js";
 import { makeCanvas } from "./drawing";
@@ -9,7 +8,6 @@ export class GifReader {
     this.gif = parseGIF(data.slice().buffer as ArrayBuffer);
   }
   frameCount(): number { return (this.gif.frames || []).filter((f: any) => f.image).length; }
-  /** Fully composited frames (disposal methods applied). */
   async *compose(): AsyncGenerator<{ canvas: HTMLCanvasElement; delay: number }> {
     const frames = decompressFrames(this.gif, true), W = this.gif.lsd.width, H = this.gif.lsd.height;
     const canvas = makeCanvas(W, H), x = canvas.getContext("2d", { willReadFrequently: true })!;

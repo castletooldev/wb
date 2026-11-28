@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { CI } from "@/components/widgets";
 import { Avatar, Minor, PillButton, Separator, Title, TextAction } from "@/components/widgets";
 import { LogView } from "@/components/LogView";
 import { Switch } from "@/components/ui/switch";
@@ -36,6 +37,12 @@ export function ProfileScreen({ onSignedIn }: { onSignedIn?: () => void }) {
       </div>
       <Separator />
       <div className="flex flex-col gap-2.5 p-3.5">
+        <button type="button" className="flex items-center gap-3 rounded-xl border border-zinc-700 px-4 py-3 text-left"
+          onClick={()=>nav({profile:false,faq:true,updates:false})}><CI name="book" size={21}/> FAQ</button>
+        <button type="button" className="flex w-full items-center gap-3 rounded-xl border border-zinc-700 px-4 py-3 text-left" onClick={()=>nav({profile:false,faq:false,updates:true})}>
+          <CI name="book" size={21}/> <span className="flex-1">Updates</span>
+          
+        </button>
         <div className="flex items-center"><span className="flex-1 text-sm">Developer mode</span><Switch checked={app.devMode} onCheckedChange={(v) => setSetting("dev_mode", v)} /></div>
         {app.devMode && <>
           <div className="relative w-[260px]">

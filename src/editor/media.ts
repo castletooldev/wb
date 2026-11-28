@@ -1,7 +1,3 @@
-// Art editor exports: PNG, GIF and lossless MP4. Pure byte-level encoders, no dependencies.
-//  GIF: LZW with one local palette per frame (so only a single frame with more than 256 colours makes it lossy).
-//  MP4: H.264 "High 4:4:4 Predictive" made only of I_PCM macroblocks, with RGB stored as GBR (matrix_coefficients 0, full range):
-//       no transform, no prediction, no rounding, so every decoded pixel equals the original. Big files; plays in ffmpeg/VLC/mpv.
 import { quantizeData } from "@/lib/imaging";
 
 class Bytes {
@@ -13,11 +9,8 @@ class Bytes {
   done() { return this.a.slice(0, this.n); }
 }
 
-// ── PNG ────────────────────────────────────────────────────────────────
 export const pngBlob = (cv: HTMLCanvasElement): Promise<Blob> => new Promise((res, rej) => cv.toBlob((b) => (b ? res(b) : rej(new Error("Couldn't encode the PNG."))), "image/png"));
 
-// ── GIF ────────────────────────────────────────────────────────────────
-/** Colours in one RGBA frame the way a GIF sees them: alpha < 128 is "transparent" (one slot), everything else is opaque. */
 export function gifColors(d: Uint8ClampedArray): number {
   const s = new Set<number>();
   let tr = 0;
@@ -53,7 +46,6 @@ function lzw(idx: Uint8Array, minCode: number): Uint8Array {
   return out.done();
 }
 
-/** Animated GIF, looping forever. Frames are w×h RGBA. More than 256 colours in a frame are reduced (median cut) for that frame only. */
 export function encodeGif(frames: Uint8ClampedArray[], w: number, h: number, fps: number): Uint8Array {
   const o = new Bytes(), delay = Math.max(2, Math.round(100 / Math.max(0.1, fps || 4)));
   o.s("GIF89a"); o.w16(w); o.w16(h); o.b(0x70); o.b(0); o.b(0);
@@ -76,7 +68,7 @@ export function encodeGif(frames: Uint8ClampedArray[], w: number, h: number, fps
     let bitsN = 1;
     while (1 << bitsN < n) bitsN++;
     while (pal.length < (3 << bitsN)) pal.push(0);
-    o.b(0x21); o.b(0xf9); o.b(4); o.b((2 << 2) | (tr ? 1 : 0)); o.w16(delay); o.b(0); o.b(0);   // restore to background after each frame
+    o.b(0x21); o.b(0xf9); o.b(4); o.b((2 << 2) | (tr ? 1 : 0)); o.w16(delay); o.b(0); o.b(0);    
     o.b(0x2c); o.w16(0); o.w16(0); o.w16(w); o.w16(h); o.b(0x80 | (bitsN - 1));
     pal.forEach((v) => o.b(v));
     const minCode = Math.max(2, bitsN);
@@ -86,7 +78,6 @@ export function encodeGif(frames: Uint8ClampedArray[], w: number, h: number, fps
   return o.done();
 }
 
-// ── MP4 (lossless) ─────────────────────────────────────────────────────
 class Bits {
   a: Uint8Array; pos = 0;
   constructor(n: number) { this.a = new Uint8Array(n); }
@@ -97,7 +88,6 @@ class Bits {
   trailing() { this.put(1, 1); this.align(); }
   bytes() { return this.a.subarray(0, this.pos >> 3); }
 }
-/** NAL → length-less escaped bytes (emulation prevention) with its header byte. */
 function nal(type: number, rbsp: Uint8Array): Uint8Array {
   const o: number[] = [0x60 | type];
   let z = 0;
@@ -124,32 +114,32 @@ const MATRIX = u32(0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000);
 function sps(w: number, h: number, mbw: number, mbh: number) {
   const b = new Bits(128);
   b.put(244, 8); b.put(0, 8); b.put(51, 8);
-  b.ue(0); b.ue(3); b.put(0, 1); b.ue(0); b.ue(0); b.put(0, 1); b.put(0, 1);        // id, 4:4:4, no separate planes, 8 bit, no bypass, no scaling lists
-  b.ue(0); b.ue(2); b.ue(1); b.put(0, 1);                                            // 4-bit frame_num, poc type 2, 1 ref frame
+  b.ue(0); b.ue(3); b.put(0, 1); b.ue(0); b.ue(0); b.put(0, 1); b.put(0, 1);         
+  b.ue(0); b.ue(2); b.ue(1); b.put(0, 1);                                             
   b.ue(mbw - 1); b.ue(mbh - 1); b.put(1, 1); b.put(1, 1);
   const cr = mbw * 16 - w, cb = mbh * 16 - h;
   if (cr || cb) { b.put(1, 1); b.ue(0); b.ue(cr); b.ue(0); b.ue(cb); } else b.put(0, 1);
-  b.put(1, 1);                                                                        // VUI
-  b.put(0, 1); b.put(0, 1);                                                           // no aspect ratio, no overscan
-  b.put(1, 1); b.put(5, 3); b.put(1, 1); b.put(1, 1); b.put(2, 8); b.put(2, 8); b.put(0, 8);   // full range, matrix_coefficients 0 = GBR (RGB)
-  b.put(0, 6);                                                                        // chroma loc, timing, hrd x2, pic struct, restriction
+  b.put(1, 1);                                                                         
+  b.put(0, 1); b.put(0, 1);                                                            
+  b.put(1, 1); b.put(5, 3); b.put(1, 1); b.put(1, 1); b.put(2, 8); b.put(2, 8); b.put(0, 8);    
+  b.put(0, 6);                                                                         
   b.trailing();
   return nal(7, b.bytes());
 }
 function pps() {
   const b = new Bits(32);
   b.ue(0); b.ue(0); b.put(0, 1); b.put(0, 1); b.ue(0); b.ue(0); b.ue(0); b.put(0, 1); b.put(0, 2); b.se(0); b.se(0); b.se(0);
-  b.put(1, 1); b.put(0, 1); b.put(0, 1);                                              // deblocking control present, no constrained intra, no redundant pics
+  b.put(1, 1); b.put(0, 1); b.put(0, 1);                                               
   b.trailing();
   return nal(8, b.bytes());
 }
 function slice(d: Uint8ClampedArray, w: number, h: number, mbw: number, mbh: number, n: number) {
   const b = new Bits(64 + mbw * mbh * 770 + 8);
-  b.ue(0); b.ue(7); b.ue(0); b.put(0, 4); b.ue(n & 1); b.put(0, 1); b.put(0, 1); b.se(0); b.ue(1);   // header: IDR, I slice, no deblocking
+  b.ue(0); b.ue(7); b.ue(0); b.put(0, 4); b.ue(n & 1); b.put(0, 1); b.put(0, 1); b.se(0); b.ue(1);    
   for (let my = 0; my < mbh; my++) for (let mx = 0; mx < mbw; mx++) {
-    b.ue(25); b.align();                                                              // mb_type I_PCM + pcm alignment
+    b.ue(25); b.align();                                                               
     let p = b.pos >> 3;
-    for (const c of [1, 2, 0]) for (let y = 0; y < 16; y++) {                         // G (luma), B (Cb), R (Cr)
+    for (const c of [1, 2, 0]) for (let y = 0; y < 16; y++) {                          
       const py = Math.min(h - 1, my * 16 + y) * w;
       for (let x = 0; x < 16; x++) b.a[p++] = d[(py + Math.min(w - 1, mx * 16 + x)) * 4 + c];
     }
@@ -159,7 +149,6 @@ function slice(d: Uint8ClampedArray, w: number, h: number, mbw: number, mbh: num
   return nal(5, b.bytes());
 }
 
-/** Lossless MP4 from opaque RGBA frames. */
 export function encodeMp4(frames: Uint8ClampedArray[], w: number, h: number, fps: number): Uint8Array {
   const mbw = Math.ceil(w / 16), mbh = Math.ceil(h / 16), S = sps(w, h, mbw, mbh), P = pps(), samples: Uint8Array[] = [];
   frames.forEach((f, i) => {

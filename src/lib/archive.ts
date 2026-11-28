@@ -1,4 +1,3 @@
-// Unpack .zip / .tar(.gz) in the browser, and turn what the user picked into (files, category).
 import { unzipSync, gunzipSync } from "fflate";
 import { OpError } from "./drawing";
 import { log } from "./store";
@@ -60,7 +59,6 @@ export async function extractArchive(file: File): Promise<File[]> {
   return files.map((x) => x.f);
 }
 
-/** What the user picked (a file, an archive, or several files at once) → { files, cat }. Reasons for failure go to the log. */
 export async function gatherMedia(src: File | File[]): Promise<{ files: File[]; cat: Cat } | null> {
   const picked = Array.isArray(src) ? src : [src];
   if (!picked.length) { log("error: No files were chosen."); return null; }

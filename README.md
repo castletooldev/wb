@@ -2,7 +2,7 @@
 
 [![React](https://img.shields.io/badge/React-149ECA?style=flat&logo=react&logoColor=white)](https://react.dev/)
 [![shadcn/ui](https://img.shields.io/badge/shadcn%2Fui-18181B?style=flat&logo=shadcnui&logoColor=white)](https://ui.shadcn.com/)
-[![MIT License](https://img.shields.io/github/license/MGoosePlayZ/castletool-web?style=flat&label=License&logo=opensourceinitiative&logoColor=white)](./LICENSE)
+[![MIT License](https://img.shields.io/github/license/castletooldev/wb?style=flat&label=License&logo=opensourceinitiative&logoColor=white)](./LICENSE)
 
 **Castletool, in your browser.** A web port of [Castletool for Android](https://github.com/MGoosePlayZ/castletool-android) (CTA) and the Castletool CLI.
 

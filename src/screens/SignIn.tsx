@@ -23,7 +23,6 @@ const Eye = ({ off }: { off: boolean }) => (
   </svg>
 );
 
-/** Username / password / Sign in. Shared by the first-run screen and Profile. */
 export function SignInForm({ onDone }: { onDone: () => void }) {
   const [user, setUser] = useState(""), [pass, setPass] = useState(""), [show, setShow] = useState(false), [busy, setBusy] = useState(false);
   const go = async () => {
@@ -47,7 +46,6 @@ export function SignInForm({ onDone }: { onDone: () => void }) {
   );
 }
 
-/** Shown instead of Decks until the first sign-in: nothing else reachable. */
 export function SignInScreen() {
   return (
     <div className="flex h-full flex-col items-center">
