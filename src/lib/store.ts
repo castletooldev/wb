@@ -1,4 +1,4 @@
-import { recoverFilePickerNav, filePickerIsOpen } from "./pickerRecovery";
+import { filePickerIsOpen } from "./pickerRecovery";
 import { flushSync } from "react-dom";
 import { useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
@@ -67,7 +67,6 @@ let state: State = {
 const listeners = new Set<() => void>();
 export function set(patch: Partial<State>) {
   state = { ...state, ...patch };
-  if (patch.nav !== undefined) saveNavigationState(state.nav);
   listeners.forEach((l) => l());
 }
 export const get = () => state;
@@ -503,21 +502,10 @@ export async function saveCard(deckId: string, cardId: string): Promise<boolean>
   return !!ok;
 }
 
-const CTW_NAV_KEY = "ctw.lastNavigation";
-function saveNavigationState(n: Nav) {
-  try { sessionStorage.setItem(CTW_NAV_KEY, JSON.stringify(n)); } catch {   }
-  try { localStorage.setItem(CTW_NAV_KEY, JSON.stringify(n)); } catch {   }
-}
-function restoreNavigationState(): Nav | null {
-  try {
-    const raw = sessionStorage.getItem(CTW_NAV_KEY) || localStorage.getItem(CTW_NAV_KEY);
-    const val = raw && JSON.parse(raw);
-    if (!val || typeof val !== "object" || !("deckId" in val)) return null;
-    return { deckId: typeof val.deckId === "string" ? val.deckId : null,
-      cardId: typeof val.cardId === "string" ? val.cardId : null,
-      bpId: typeof val.bpId === "string" ? val.bpId : null,
-      profile: !!val.profile, optimizer: !!val.optimizer, faq: !!val.faq, updates: !!val.updates, editor: !!val.editor };
-  } catch { return null; }
+const navigationSession = Math.random().toString(36).slice(2);
+function clearSavedNavigation() {
+  try { sessionStorage.removeItem("ctw.lastNavigation"); } catch {}
+  try { localStorage.removeItem("ctw.lastNavigation"); } catch {}
 }
 let navPrev: Nav = state.nav;
 let historyIndex = 0;
@@ -553,8 +541,8 @@ export function nav(next: Partial<Nav>, opts: { replace?: boolean } = {}) {
   if (next.editor === undefined && ("deckId" in next || "cardId" in next || "bpId" in next)) n.editor = false;    
   if (!isDesktop()) {
     try {
-      if (opts.replace) history.replaceState({ ...n, __ctwIndex: historyIndex }, "");
-      else history.pushState({ ...n, __ctwIndex: ++historyIndex }, "");
+      if (opts.replace) history.replaceState({ ...n, __ctwSession: navigationSession, __ctwIndex: historyIndex }, "");
+      else history.pushState({ ...n, __ctwSession: navigationSession, __ctwIndex: ++historyIndex }, "");
     } catch {   }
   }
   const direction = navDepth(n) < navDepth(state.nav) ? "back" : "forward";
@@ -564,13 +552,11 @@ export function nav(next: Partial<Nav>, opts: { replace?: boolean } = {}) {
 
 export function back() {
   if (state.nav.updatePost) {
-    if (!isDesktop()) history.back();
-    else nav({ updatePost: undefined, updates: true, faq: false, profile: false }, { replace: true });
+    nav({ updatePost: undefined, updates: true, faq: false, profile: false }, { replace: true });
     return;
   }
   if (state.nav.faq || state.nav.updates) {
-    if (!isDesktop()) history.back();
-    else nav({ faq: false, updates: false, profile: true }, { replace: true });
+    nav({ updatePost: undefined, faq: false, updates: false, profile: true }, { replace: true });
     return;
   }
   const n = state.nav;
@@ -603,33 +589,26 @@ export function requestNav(next: Partial<Nav>, opts: { replace?: boolean } = {})
 }
 
 export function initNavigation() {
-  const saved = restoreNavigationState();
-  const historical = history.state && typeof history.state === "object" && "deckId" in history.state ? history.state as Nav : null;
-  const restored = saved && (saved.deckId || saved.profile || saved.editor) ? saved : historical || saved;
-  if (restored) set({ nav: { ...state.nav, ...restored } });
-  const checkpoint = recoverFilePickerNav();
-  if (checkpoint?.deckId && checkpoint.cardId && checkpoint.bpId) {
-    set({ nav: { ...state.nav, ...checkpoint } });
-  }
+  clearSavedNavigation();
   if (!isDesktop()) {
-    try { history.replaceState({ ...state.nav, __ctwIndex: historyIndex }, ""); } catch {   }
+    try { history.replaceState({ ...state.nav, __ctwSession: navigationSession, __ctwIndex: historyIndex }, ""); } catch {   }
   }
   window.addEventListener("popstate", (e) => {
     if (isDesktop()) return;
-    const target: Nav = (e.state && typeof e.state === "object" && "deckId" in e.state) ? e.state : { deckId: null, cardId: null, bpId: null, profile: false };
+    const target: Nav = (e.state?.__ctwSession === navigationSession && "deckId" in e.state) ? e.state : { deckId: null, cardId: null, bpId: null, profile: false };
     const cur = state.nav;
     if (filePickerIsOpen() && (cur.deckId !== target.deckId || cur.cardId !== target.cardId || cur.bpId !== target.bpId || !!cur.editor !== !!target.editor)) {
       historyIndex += 1;
-      try { history.pushState({ ...cur, __ctwIndex: historyIndex }, ""); } catch {   }
+      try { history.pushState({ ...cur, __ctwSession: navigationSession, __ctwIndex: historyIndex }, ""); } catch {   }
       return;
     }
     if (cur.cardId && !cur.bpId && !target.cardId && askLeave) {
       if (askLeave(() => { history.back(); })) {
-        history.pushState({ ...cur, __ctwIndex: ++historyIndex }, "");  
+        history.pushState({ ...cur, __ctwSession: navigationSession, __ctwIndex: ++historyIndex }, "");  
         return;
       }
     }
-    const nextIndex = typeof e.state?.__ctwIndex === "number" ? e.state.__ctwIndex : historyIndex - 1;
+    const nextIndex = e.state?.__ctwSession === navigationSession && typeof e.state.__ctwIndex === "number" ? e.state.__ctwIndex : 0;
     const direction = nextIndex < historyIndex ? "back" : "forward";
     historyIndex = nextIndex;
     navPrev = cur;
